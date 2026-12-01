@@ -476,6 +476,14 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
     </Modal>);
 }
 
+/* próxima parcela vincenda: a não paga com vencimento no mês atual ou depois (a mais próxima) */
+function proximaVincenda(c){
+  const hoje=new Date(); const idxHoje=hoje.getFullYear()*12+hoje.getMonth();
+  const abertas=(c.schedule||[]).filter(x=>!x.pago&&x.mes&&x.ano&&(x.ano*12+(x.mes-1))>=idxHoje);
+  abertas.sort((a,b)=>(a.ano*12+a.mes)-(b.ano*12+b.mes));
+  return abertas[0]||null;
+}
+
 function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,parceiros}){
   const clientesCad=(()=>{const m=new Map();(clientesExtra||[]).forEach(c=>{const k=(c.nome||"").trim().toLowerCase();if(k)m.set(k,{nome:c.nome,telefone:c.telefone||"",cpf:c.cpf||"",email:c.email||""});});(contracts||[]).forEach(c=>{const k=(c.cliente||"").trim().toLowerCase();if(k&&!m.has(k))m.set(k,{nome:c.cliente,telefone:c.telefone||"",cpf:c.cpf||"",email:c.email||""});});return [...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));})();
   const [gerador,setGerador]=useState(null); // {modo,contrato}
@@ -566,15 +574,17 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
         ?<div style={{textAlign:"center",color:T.muted,padding:"40px 0",fontSize:13}}>Nenhum contrato com esses filtros.</div>
         :<div style={{overflowX:"auto",borderRadius:10,border:`1px solid ${T.border}`}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
-            <thead><tr style={{background:T.card2}}>{["Área","Cliente / Contato","Advogado","Processo","Valor","Status","Data",""].map(h=><th key={h} style={{padding:"9px 12px",textAlign:"left",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",borderBottom:`1px solid ${T.border}`,fontWeight:500,whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
+            <thead><tr style={{background:T.card2}}>{["Área","Cliente / Contato","Processo","Valor","Status","Data",""].map(h=><th key={h} style={{padding:"9px 12px",textAlign:"left",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",borderBottom:`1px solid ${T.border}`,fontWeight:500,whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
             <tbody>
               {visiveis.map((c,i)=>{const st=STATUS_CFG[c.status]||STATUS_CFG.pendente;return(
                 <tr key={c.id} className="row-hover" style={{background:i%2===0?T.card:T.stripe,borderBottom:`1px solid ${T.border}`}}>
                   <td style={{padding:"10px 12px"}}><ABadge area={c.areaAtuacao}/></td>
                   <td style={{padding:"10px 12px"}}><div style={{fontWeight:500,color:T.strong,fontSize:13}}><ClienteLink nome={c.cliente}/></div>{c.telefone&&<div style={{marginTop:2}}><PhoneLink phone={c.telefone}/></div>}</td>
-                  <td style={{padding:"10px 12px",color:T.infoText,fontSize:12}}>{c.advogado||"—"}</td>
                   <td style={{padding:"10px 12px",fontSize:11,color:T.muted,maxWidth:130,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={c.numeroProcesso}>{c.numeroProcesso||"—"}</td>
-                  <td style={{padding:"10px 12px",color:T.accent,fontWeight:700}}>{fmt(c.valorTotal)}</td>
+                  <td style={{padding:"10px 12px",color:T.accent,fontWeight:700}}>
+                    {fmt(c.valorTotal)}
+                    {(()=>{const pv=proximaVincenda(c);return pv&&<div style={{fontSize:11,fontWeight:500,color:T.warnText||T.muted,marginTop:2,whiteSpace:"nowrap"}}>Próx. parcela: {fmt(pv.valor)} · {MFS[pv.mes-1]}/{pv.ano}</div>;})()}
+                  </td>
                   <td style={{padding:"10px 12px",whiteSpace:"nowrap"}}><StatusIcon status={c.status} size={15}/> <select value={c.status} onChange={e=>updSt(c.id,e.target.value)} style={{background:T.card2,color:st.color,border:`1px solid ${st.color}55`,borderRadius:6,padding:"3px 8px",fontSize:11,fontFamily:"var(--font-ui)",cursor:"pointer",appearance:"none"}}>{Object.entries(STATUS_CFG).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></td>
                   <td style={{padding:"10px 12px",color:T.muted,fontSize:11,whiteSpace:"nowrap"}}>{c.dataUpload}</td>
                   <td style={{padding:"10px 12px"}}><div style={{display:"flex",gap:5}}>
