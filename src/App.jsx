@@ -99,7 +99,7 @@ const waLink=phone=>{const d=phone.replace(/\D/g,"");const num=d.length===11||d.
 const ADV_PRINCIPAL = "Juliana";
 const LOGO_SRC=import.meta.env.BASE_URL+"logo.png";
 
-const newC=()=>({id:null,nomeArquivo:"",advogado:ADV_PRINCIPAL,cliente:"",telefone:"",cpf:"",email:"",tipoProcesso:"",parceiroPct:"",tipoPgto:"",entradaValor:"",entradaData:"",primeiraData:"",dataAvista:"",numeroProcesso:"",areaAtuacao:"Cível",valorTotal:"",formaPagamento:"",totalParcelas:1,valorParcela:"",tipoHonor:"fixo",percExito:"",valorCausa:"",dataSentenca:"",valorExito:"",prazos:"",observacoes:"",status:"pendente",dataUpload:new Date().toLocaleDateString("pt-BR"),schedule:[]});
+const newC=()=>({id:null,nomeArquivo:"",advogado:ADV_PRINCIPAL,cliente:"",telefone:"",cpf:"",email:"",tipoProcesso:"",parceiroPct:"",tipoPgto:"",entradaValor:"",entradaData:"",primeiraData:"",dataAvista:"",numeroProcesso:"",areaAtuacao:"Cível",valorTotal:"",formaPagamento:"",totalParcelas:1,valorParcela:"",tipoHonor:"fixo",percExito:"",valorCausa:"",dataSentenca:"",valorExito:"",objeto:"",prazos:"",observacoes:"",status:"pendente",dataUpload:new Date().toLocaleDateString("pt-BR"),schedule:[]});
 const newP=()=>({id:null,cliente:"",advogado:ADV_PRINCIPAL,coAdvogado:"",percCoAdv:"",telefone:"",numeroProcesso:"",areaAtuacao:"Cível",descricao:"",valor:"",mes:new Date().getMonth()+1,ano:new Date().getFullYear(),formaPagamento:"PIX",pago:false,dataLancamento:new Date().toLocaleDateString("pt-BR")});
 
 /* ═══════════════════════════════════════════════════════
@@ -276,6 +276,7 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
         <Fld T={T} label="Nº do Processo" value={data.numeroProcesso||""} onChange={v=>set(d=>({...d,numeroProcesso:v}))} ph="0000000-00.0000.0.00.0000"/>
         <div style={{gridColumn:"1/-1",display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,alignItems:"end"}}>
           <Fld T={T} label="Área de Atuação" value={data.areaAtuacao||"Cível"} onChange={v=>set(d=>({...d,areaAtuacao:v}))} options={AREAS}/>
+          <Fld T={T} label="Objeto do contrato" value={data.objeto||""} onChange={v=>set(d=>({...d,objeto:v}))} ph="Ex.: ação de indenização por danos morais"/>
           <div style={{display:"flex",flexDirection:"column",gap:5}}>
             <label className="field-label" style={{color:T.muted}}>Tipo do processo</label>
             <div style={{display:"flex",gap:6}}>
@@ -423,7 +424,7 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
     nome:nomeIni,sexo:ex.sexo||"",nacionalidade:ex.nacionalidade||"",estadoCivil:ex.estadoCivil||"",profissao:ex.profissao||"",
     rg:ex.rg||"",cpf:ex.cpf||"",endereco:ex.endereco||"",cep:ex.cep||"",cidade:ex.cidade||"Cascavel",uf:"PR",
     telefone:ex.telefone||contrato?.telefone||"",email:ex.email||"",data:hoje,
-    objeto:"",perc:contrato?.percExito||"",valorTotal:contrato?.valorTotal||"",entrada:"",entradaData:"",nParcelas:contrato?.totalParcelas||1,valorParcela:"",primeiraData:"",pix:"45991141317",fixoExtraj:""});
+    objeto:contrato?.objeto||"",perc:contrato?.percExito||"",valorTotal:contrato?.valorTotal||"",entrada:"",entradaData:"",nParcelas:contrato?.totalParcelas||1,valorParcela:"",primeiraData:"",pix:"45991141317",fixoExtraj:""});
   const u=k=>v=>setF(p=>({...p,[k]:v}));
   const tit=modo==="contrato"?"Gerar contrato (Word)":modo==="procuracao"?"Gerar procuração (Word)":"Declaração de hipossuficiência (Word)";
   const honor=modelo?.honor;
@@ -643,7 +644,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
             <tbody>
               {visiveis.map((c,i)=>{const st=STATUS_CFG[c.status]||STATUS_CFG.pendente;return(
                 <tr key={c.id} className="row-hover" style={{background:i%2===0?T.card:T.stripe,borderBottom:`1px solid ${T.border}`}}>
-                  <td style={{padding:"10px 12px"}}><ABadge area={c.areaAtuacao}/></td>
+                  <td style={{padding:"10px 12px"}}><ABadge area={c.areaAtuacao}/>{c.objeto&&<div style={{fontSize:11,color:T.muted,marginTop:4,maxWidth:260}}>{c.objeto}</div>}</td>
                   <td style={{padding:"10px 12px"}}><div style={{fontWeight:500,color:T.strong,fontSize:13}}><ClienteLink nome={c.cliente}/></div>{c.telefone&&<div style={{marginTop:2}}><PhoneLink phone={c.telefone}/></div>}</td>
                   <td style={{padding:"10px 12px",fontSize:11,color:T.muted,maxWidth:130,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={c.numeroProcesso}>{c.numeroProcesso||"—"}</td>
                   <td style={{padding:"10px 12px",color:T.accent,fontWeight:700}}>
@@ -670,7 +671,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
           {editMode?<CForm T={T} data={editData} set={setEditData} nA={nA} sA={sA} nS={nS} sS={sS} parceiros={parceiros} clientesCad={clientesCad}/>
           :<div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14}}>
-              {[["Área",<ABadge area={modal.areaAtuacao}/>],["Tipo do processo",modal.tipoProcesso||"—"],["Advogado",modal.advogado],["Cliente",modal.cliente],["CPF",modal.cpf||"—"],["E-mail",modal.email||"—"],["Telefone",<PhoneLink phone={modal.telefone}/>],["Nº Processo",modal.numeroProcesso||"—"],["Parceiro",modal.parceiroId?`${(parceiros||[]).find(x=>x.id===modal.parceiroId)?.nome||"—"} · ${fmtN(modal.parceiroPct)}%`:"—"],["Modo de pagamento",modal.tipoPgto==="parcelado"?"Parcelado":modal.tipoPgto==="avista"?"À vista":"—"],[modal.tipoHonor==="exito"?"Honorário":"Valor Total",modal.tipoHonor==="exito"?(modal.valorExito?fmt(totalContrato(modal))+" (êxito)":"a apurar na sentença"):(modal.tipoHonor==="misto"?fmt(fmtN(modal.valorTotal))+" fixo + "+(modal.valorExito?fmt(fmtN(modal.valorExito))+" êxito":"êxito a apurar"):fmt(modal.valorTotal))],["Forma de Pgto",modal.formaPagamento||"—"],["Parcelas",modal.totalParcelas>1?`${modal.totalParcelas}× ${fmt(modal.valorParcela)}`:"À vista"],["Status",<span style={{display:"inline-flex",alignItems:"center",gap:6}}><StatusIcon status={modal.status}/>{STATUS_CFG[modal.status]?.label}</span>],["Cadastrado",modal.dataUpload]].map(([l,v])=>(
+              {[["Área",<ABadge area={modal.areaAtuacao}/>],["Objeto",modal.objeto||"—"],["Tipo do processo",modal.tipoProcesso||"—"],["Advogado",modal.advogado],["Cliente",modal.cliente],["CPF",modal.cpf||"—"],["E-mail",modal.email||"—"],["Telefone",<PhoneLink phone={modal.telefone}/>],["Nº Processo",modal.numeroProcesso||"—"],["Parceiro",modal.parceiroId?`${(parceiros||[]).find(x=>x.id===modal.parceiroId)?.nome||"—"} · ${fmtN(modal.parceiroPct)}%`:"—"],["Modo de pagamento",modal.tipoPgto==="parcelado"?"Parcelado":modal.tipoPgto==="avista"?"À vista":"—"],[modal.tipoHonor==="exito"?"Honorário":"Valor Total",modal.tipoHonor==="exito"?(modal.valorExito?fmt(totalContrato(modal))+" (êxito)":"a apurar na sentença"):(modal.tipoHonor==="misto"?fmt(fmtN(modal.valorTotal))+" fixo + "+(modal.valorExito?fmt(fmtN(modal.valorExito))+" êxito":"êxito a apurar"):fmt(modal.valorTotal))],["Forma de Pgto",modal.formaPagamento||"—"],["Parcelas",modal.totalParcelas>1?`${modal.totalParcelas}× ${fmt(modal.valorParcela)}`:"À vista"],["Status",<span style={{display:"inline-flex",alignItems:"center",gap:6}}><StatusIcon status={modal.status}/>{STATUS_CFG[modal.status]?.label}</span>],["Cadastrado",modal.dataUpload]].map(([l,v])=>(
                 <div key={l} style={{background:T.card2,borderRadius:8,padding:"10px 13px",border:`1px solid ${T.border}`}}><div style={{fontSize:10,color:T.muted,textTransform:"uppercase",marginBottom:3}}>{l}</div><div style={{color:T.strong,fontSize:13}}>{v||"—"}</div></div>
               ))}
               {modal.observacoes&&<div style={{gridColumn:"1/-1",background:T.card2,borderRadius:8,padding:"10px 13px",border:`1px solid ${T.border}`}}><div style={{fontSize:10,color:T.muted,textTransform:"uppercase",marginBottom:3}}>Observações</div><div style={{color:T.text,fontSize:12,whiteSpace:"pre-wrap"}}>{modal.observacoes}</div></div>}
