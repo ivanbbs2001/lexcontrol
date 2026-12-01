@@ -76,7 +76,8 @@ export function dadosCliente(f) {
   const end = f.endereco || BL;
   const cep = f.cep ? `, CEP ${f.cep}` : `, CEP ${BL}`;
   const cid = f.cidade || BL, uf = f.uf || "PR";
-  return `${nac}, ${civil}, ${prof}, ${fem ? "portadora" : "portador"} do RG nº. ${rg}, ${fem ? "inscrita" : "inscrito"} no CPF sob o nº. ${cpf}, ${fem ? "residente e domiciliada" : "residente e domiciliado"} na ${end}${cep}, na Cidade de ${cid} - ${uf}, telefone para contato ${f.telefone || BL}, e-mail ${f.email || BL}`;
+  const rgTxt = f.rg === "inexistente" ? "" : `${fem ? "portadora" : "portador"} do RG nº. ${rg}, `;
+  return `${nac}, ${civil}, ${prof}, ${rgTxt}${fem ? "inscrita" : "inscrito"} no CPF sob o nº. ${cpf}, ${fem ? "residente e domiciliada" : "residente e domiciliado"} na ${end}${cep}, na Cidade de ${cid} - ${uf}, telefone para contato ${f.telefone || BL}, e-mail ${f.email || BL}`;
 }
 
 export function dadosParceiro(p) {

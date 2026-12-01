@@ -378,16 +378,19 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
   const ativos=parceiros.filter(p=>p.ativo!==false);
   const [parcId,setParcId]=useState(contrato?.parceiroId||ativos[0]?.id||"");
   const [f,setF]=useState({
-    nome:nomeIni,sexo:ex.sexo||"M",nacionalidade:ex.nacionalidade||"",estadoCivil:ex.estadoCivil||"",profissao:ex.profissao||"",
+    nome:nomeIni,sexo:ex.sexo||"",nacionalidade:ex.nacionalidade||"",estadoCivil:ex.estadoCivil||"",profissao:ex.profissao||"",
     rg:ex.rg||"",cpf:ex.cpf||"",endereco:ex.endereco||"",cep:ex.cep||"",cidade:ex.cidade||"Cascavel",uf:"PR",
     telefone:ex.telefone||contrato?.telefone||"",email:ex.email||"",data:hoje,
     objeto:"",perc:"",valorTotal:contrato?.valorTotal||"",entrada:"",entradaData:"",nParcelas:contrato?.totalParcelas||1,valorParcela:"",primeiraData:"",pix:"45991141317",fixoExtraj:""});
   const u=k=>v=>setF(p=>({...p,[k]:v}));
   const tit=modo==="contrato"?"Gerar contrato (Word)":modo==="procuracao"?"Gerar procuração (Word)":"Declaração de hipossuficiência (Word)";
   const honor=modelo?.honor;
+  const temCad=!!ex.nome;
+  const faltas=[!ex.sexo&&"sexo",!ex.estadoCivil&&"estado civil",!ex.profissao&&"profissão",!ex.rg&&"RG (ou marcar “inexistente”)",!ex.cpf&&"CPF",!ex.endereco&&"endereço",!ex.cep&&"CEP",!ex.cidade&&"cidade"].filter(Boolean);
   const escolhas=modo==="contrato"?MODELOS_CONTRATO:modo==="procuracao"?MODELOS_PROCURACAO:[];
   async function gerar(){
     if(!f.nome.trim()){notify("Informe o nome do cliente.");return;}
+    if(!f.sexo){notify("Informe o sexo do cliente (define a flexão do texto). Cadastre em Clientes.");return;}
     setBusy(true);
     try{
       const {baixarModelo}=await import("./docModelos");
@@ -424,20 +427,31 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
         {parceiros.length===0&&<div style={{fontSize:11,color:T.muted,marginTop:6}}>Nenhum parceiro cadastrado. Cadastre na aba Parcerias.</div>}
       </>}
       {sec("Cliente")}
-      <div style={grid}>
-        <Fld T={T} label="Nome completo" value={f.nome} onChange={u("nome")}/>
-        <Fld T={T} label="Sexo (flexiona o texto)" value={f.sexo} onChange={u("sexo")} options={[{v:"M",l:"Masculino"},{v:"F",l:"Feminino"}]}/>
-        <Fld T={T} label="Estado civil" value={f.estadoCivil} onChange={u("estadoCivil")} options={CIVIS.map(c=>({v:c,l:c||"—"}))}/>
-        <Fld T={T} label="Profissão" value={f.profissao} onChange={u("profissao")}/>
-        <Fld T={T} label="RG (com órgão)" value={f.rg} onChange={u("rg")} ph="9.999.999-9 SESP/PR"/>
-        <Fld T={T} label="CPF" value={f.cpf} onChange={u("cpf")}/>
-        <Fld T={T} label="Endereço (rua, nº, bairro)" value={f.endereco} onChange={u("endereco")} ph="Rua Exemplo, nº. 10, Bairro Centro"/>
-        <Fld T={T} label="CEP" value={f.cep} onChange={u("cep")}/>
-        <Fld T={T} label="Cidade" value={f.cidade} onChange={u("cidade")}/>
-        <Fld T={T} label="UF" value={f.uf} onChange={u("uf")}/>
-        <Fld T={T} label="Telefone" value={f.telefone} onChange={v=>u("telefone")(fmtTel(v))}/>
-        <Fld T={T} label="E-mail" value={f.email} onChange={u("email")}/>
-      </div>
+      {temCad?<>
+        <div style={{background:T.card2,border:`1px solid ${T.border}`,borderRadius:10,padding:"12px 14px",fontSize:12,color:T.text,lineHeight:1.7}}>
+          <b>{f.nome}</b> · {f.sexo==="F"?"feminino":"masculino"}{f.estadoCivil?` · ${f.estadoCivil}`:""}{f.profissao?` · ${f.profissao}`:""}<br/>
+          CPF {f.cpf||"—"} · RG {f.rg==="inexistente"?"inexistente":(f.rg||"—")}<br/>
+          {[f.endereco,f.cep&&`CEP ${f.cep}`,f.cidade,f.uf].filter(Boolean).join(" · ")||"Endereço não cadastrado"}<br/>
+          {f.telefone||"sem telefone"} · {f.email||"sem e-mail"}
+        </div>
+        {faltas.length>0&&<div style={{fontSize:11,color:T.warnText||T.muted,marginTop:8}}>Cadastro incompleto: faltam {faltas.join(", ")}. Complete em Clientes para o documento sair correto.</div>}
+      </>:<>
+        <div style={{fontSize:11,color:T.warnText||T.muted,marginBottom:8}}>Cliente sem cadastro. Preencha abaixo (ou cadastre em Clientes antes).</div>
+        <div style={grid}>
+          <Fld T={T} label="Nome completo" value={f.nome} onChange={u("nome")}/>
+          <Fld T={T} label="Sexo (flexiona o texto)" value={f.sexo} onChange={u("sexo")} options={[{v:"",l:"— escolher —"},{v:"M",l:"Masculino"},{v:"F",l:"Feminino"}]}/>
+          <Fld T={T} label="Estado civil" value={f.estadoCivil} onChange={u("estadoCivil")} options={CIVIS.map(c=>({v:c,l:c||"—"}))}/>
+          <Fld T={T} label="Profissão" value={f.profissao} onChange={u("profissao")}/>
+          <Fld T={T} label="RG (com órgão, ou “inexistente”)" value={f.rg} onChange={u("rg")} ph="9.999.999-9 SESP/PR"/>
+          <Fld T={T} label="CPF" value={f.cpf} onChange={u("cpf")}/>
+          <Fld T={T} label="Endereço (rua, nº, bairro)" value={f.endereco} onChange={u("endereco")} ph="Rua Exemplo, nº. 10, Bairro Centro"/>
+          <Fld T={T} label="CEP" value={f.cep} onChange={u("cep")}/>
+          <Fld T={T} label="Cidade" value={f.cidade} onChange={u("cidade")}/>
+          <Fld T={T} label="UF" value={f.uf} onChange={u("uf")}/>
+          <Fld T={T} label="Telefone" value={f.telefone} onChange={v=>u("telefone")(fmtTel(v))}/>
+          <Fld T={T} label="E-mail" value={f.email} onChange={u("email")}/>
+        </div>
+      </>}
       {modo==="contrato"&&<>
         {sec("Objeto")}
         <Fld T={T} type="textarea" label="Objetivando... (complete a frase)" value={f.objeto} onChange={u("objeto")} ph="a propositura de ação de indenização por danos morais em face de ..."/>
@@ -459,7 +473,7 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
       </>}
       {sec("Documento")}
       <div style={grid}><Fld T={T} type="date" label="Data do documento" value={f.data} onChange={u("data")}/></div>
-      <label style={{display:"flex",gap:8,alignItems:"center",fontSize:12,color:T.muted,marginTop:14,cursor:"pointer"}}><input type="checkbox" checked={salvar} onChange={e=>setSalvar(e.target.checked)}/> Salvar estes dados no cadastro do cliente (para a próxima vez)</label>
+      {!temCad&&      <label style={{display:"flex",gap:8,alignItems:"center",fontSize:12,color:T.muted,marginTop:14,cursor:"pointer"}}><input type="checkbox" checked={salvar} onChange={e=>setSalvar(e.target.checked)}/> Salvar estes dados no cadastro do cliente (para a próxima vez)</label>}
     </Modal>);
 }
 
@@ -1211,7 +1225,7 @@ function TabRelatorio({T,contracts,manual,costs}){
    TAB CLIENTES — lista com edição e exclusão
 ═══════════════════════════════════════════════════════ */
 const ORIGENS=["Indicação de advogado","Indicação de cliente","Indicação de amigo/familiar","Instagram","Facebook","WhatsApp","Google / Site","Anúncio pago","Parceria / convênio","OAB / Assistência judiciária","Cliente antigo (retorno)","Outro"];
-const EMPTY_CLIENTE = ()=>({id:genId(),nome:"",cpf:"",telefone:"",email:"",cep:"",endereco:"",numero:"",cidade:"",origem:"",indicadoPor:"",observacoes:""});
+const EMPTY_CLIENTE = ()=>({id:genId(),nome:"",cpf:"",telefone:"",email:"",cep:"",endereco:"",numero:"",cidade:"",origem:"",indicadoPor:"",observacoes:"",sexo:"",estadoCivil:"",profissao:"",nacionalidade:"",rg:""});
 
 const fmtCEP=v=>{const d=String(v||"").replace(/\D/g,"").slice(0,8);return d.length>5?d.slice(0,5)+"-"+d.slice(5):d;};
 const enderecoLinha=x=>[x?.endereco,x?.numero].filter(v=>v&&String(v).trim()).join(", ");
@@ -1290,8 +1304,9 @@ function TabClientes({T,contracts,manual,costs,audiencias,clientesExtra,setClien
 
   function openNew(){setEditId(null);setFormCl(EMPTY_CLIENTE());setShowForm(true);}
   function openEdit(cl){
+    const raw=(clientesExtra||[]).find(c=>c.id===cl.idExtra)||{};
     setEditId(cl.idExtra||cl.nome);
-    setFormCl({id:cl.idExtra||genId(),nome:cl.nome,cpf:cl.cpf||"",telefone:cl.telefone||"",email:cl.email||"",cep:cl.cep||"",numero:cl.numero||"",endereco:cl.endereco||"",cidade:cl.cidade||"",origem:cl.origem||"",indicadoPor:cl.indicadoPor||"",observacoes:cl.observacoes||""});
+    setFormCl({id:cl.idExtra||genId(),nome:cl.nome,cpf:cl.cpf||"",telefone:cl.telefone||"",email:cl.email||"",cep:cl.cep||"",numero:cl.numero||"",endereco:cl.endereco||"",cidade:cl.cidade||"",origem:cl.origem||"",indicadoPor:cl.indicadoPor||"",observacoes:cl.observacoes||"",sexo:raw.sexo||"",estadoCivil:raw.estadoCivil||"",profissao:raw.profissao||"",nacionalidade:raw.nacionalidade||"",rg:raw.rg||""});
     setShowForm(true);
   }
   function saveForm(){
@@ -1407,6 +1422,24 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
             <Fld T={T} label="CPF" value={formCl.cpf} onChange={v=>setFormCl(d=>({...d,cpf:fmtCPF(v)}))} ph="000.000.000-00"/>
             <Fld T={T} label="Telefone / WhatsApp" value={formCl.telefone} onChange={v=>setFormCl(d=>({...d,telefone:fmtTel(v)}))} ph="(00) 00000-0000"/>
             <Fld T={T} label="E-mail" value={formCl.email} onChange={v=>setFormCl(d=>({...d,email:v}))} ph="email@exemplo.com"/>
+            <div>
+              <div style={{fontSize:11,color:T.muted,marginBottom:6}}>Sexo <span style={{fontSize:10}}>(define a flexão nos documentos)</span></div>
+              <div style={{display:"flex",gap:6}}>
+                {[["M","Masculino"],["F","Feminino"]].map(([v,l])=>(
+                  <button key={v} type="button" onClick={()=>setFormCl(d=>({...d,sexo:v}))} style={{flex:1,padding:"8px 10px",borderRadius:8,cursor:"pointer",fontFamily:"var(--font-ui)",fontSize:12,border:`1px solid ${formCl.sexo===v?T.accent:T.border2}`,background:formCl.sexo===v?T.accent+"22":T.inp,color:formCl.sexo===v?T.accent:T.text}}>{l}</button>
+                ))}
+              </div>
+            </div>
+            <Fld T={T} label="Estado civil" value={formCl.estadoCivil||""} onChange={v=>setFormCl(d=>({...d,estadoCivil:v}))} options={CIVIS.map(c=>({v:c,l:c||"Não informado"}))}/>
+            <Fld T={T} label="Profissão" value={formCl.profissao||""} onChange={v=>setFormCl(d=>({...d,profissao:v}))} ph="Ex.: professora"/>
+            <Fld T={T} label="Nacionalidade" value={formCl.nacionalidade||""} onChange={v=>setFormCl(d=>({...d,nacionalidade:v}))} ph="Vazio = brasileiro(a)"/>
+            <div>
+              <Fld T={T} label="RG" value={formCl.rg==="inexistente"?"":(formCl.rg||"")} onChange={v=>setFormCl(d=>({...d,rg:v}))} ph="Nº do RG"/>
+              <label style={{display:"flex",alignItems:"center",gap:6,fontSize:11,color:T.muted,marginTop:4,cursor:"pointer"}}>
+                <input type="checkbox" checked={formCl.rg==="inexistente"} onChange={e=>setFormCl(d=>({...d,rg:e.target.checked?"inexistente":""}))}/>
+                RG inexistente (omitir da procuração)
+              </label>
+            </div>
             <div>
               <Fld T={T} label="CEP" value={formCl.cep||""} onChange={v=>{const c=fmtCEP(v);setFormCl(d=>({...d,cep:c}));if(c.replace(/\D/g,"").length===8){setCepStatus("buscando");buscarCEP(c).then(r=>{if(r===null)return;if(r===false){setCepStatus("nao");return;}setFormCl(d=>fmtCEP(d.cep)===c?{...d,endereco:r.endereco,cidade:r.cidade}:d);setCepStatus("ok");}).catch(()=>setCepStatus("erro"));}else setCepStatus("");}} ph="00000-000"/>
               <div style={{fontSize:10,marginTop:3,color:cepStatus==="nao"||cepStatus==="erro"?T.warnText:T.muted}}>{cepStatus==="buscando"?"Buscando endereço…":cepStatus==="nao"?"CEP não encontrado. Preencha o endereço manualmente.":cepStatus==="erro"?"Não foi possível consultar o CEP agora. Preencha manualmente.":cepStatus==="ok"?"Endereço preenchido pelo CEP":""}</div>
