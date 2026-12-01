@@ -99,7 +99,7 @@ const waLink=phone=>{const d=phone.replace(/\D/g,"");const num=d.length===11||d.
 const ADV_PRINCIPAL = "Juliana";
 const LOGO_SRC=import.meta.env.BASE_URL+"logo.png";
 
-const newC=()=>({id:null,nomeArquivo:"",advogado:ADV_PRINCIPAL,cliente:"",telefone:"",cpf:"",email:"",tipoProcesso:"",parceiroPct:"",tipoPgto:"",entradaValor:"",entradaData:"",primeiraData:"",dataAvista:"",numeroProcesso:"",areaAtuacao:"Cível",valorTotal:"",formaPagamento:"",totalParcelas:1,valorParcela:"",prazos:"",observacoes:"",status:"pendente",dataUpload:new Date().toLocaleDateString("pt-BR"),schedule:[]});
+const newC=()=>({id:null,nomeArquivo:"",advogado:ADV_PRINCIPAL,cliente:"",telefone:"",cpf:"",email:"",tipoProcesso:"",parceiroPct:"",tipoPgto:"",entradaValor:"",entradaData:"",primeiraData:"",dataAvista:"",numeroProcesso:"",areaAtuacao:"Cível",valorTotal:"",formaPagamento:"",totalParcelas:1,valorParcela:"",tipoHonor:"fixo",percExito:"",valorCausa:"",dataSentenca:"",valorExito:"",prazos:"",observacoes:"",status:"pendente",dataUpload:new Date().toLocaleDateString("pt-BR"),schedule:[]});
 const newP=()=>({id:null,cliente:"",advogado:ADV_PRINCIPAL,coAdvogado:"",percCoAdv:"",telefone:"",numeroProcesso:"",areaAtuacao:"Cível",descricao:"",valor:"",mes:new Date().getMonth()+1,ano:new Date().getFullYear(),formaPagamento:"PIX",pago:false,dataLancamento:new Date().toLocaleDateString("pt-BR")});
 
 /* ═══════════════════════════════════════════════════════
@@ -261,8 +261,19 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
       </div>
       <SecTitle T={T}>Honorários</SecTitle>
       <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:16}}>
-        <Fld T={T} label="Valor Total (R$)" value={data.valorTotal} onChange={v=>set(d=>({...d,valorTotal:v}))}/>
+        <div style={{gridColumn:"1/-1",display:"flex",flexDirection:"column",gap:5}}>
+          <label className="field-label" style={{color:T.muted}}>Tipo de honorário</label>
+          <div style={{display:"flex",gap:6,maxWidth:520}}>
+            {[["fixo","FIXO"],["exito","ÊXITO"],["misto","MISTO (fixo + êxito)"]].map(([v,l])=>(
+              <button key={v} type="button" onClick={()=>set(d=>({...d,tipoHonor:v}))} style={btnTipo((data.tipoHonor||"fixo")===v)}>{l}</button>
+            ))}
+          </div>
+        </div>
+        {(data.tipoHonor==="exito"||data.tipoHonor==="misto")&&<Fld T={T} label="% sobre o valor da causa (êxito)" value={data.percExito||""} onChange={v=>set(d=>({...d,percExito:v}))} ph="30"/>}
+        {data.tipoHonor==="exito"&&<div style={{gridColumn:"1/-1",fontSize:11,color:T.muted,marginTop:-4}}>O valor da causa e a data da sentença são lançados na ficha do contrato, quando a sentença sair.</div>}
+        {data.tipoHonor!=="exito"&&<Fld T={T} label={data.tipoHonor==="misto"?"Valor fixo (R$)":"Valor Total (R$)"} value={data.valorTotal} onChange={v=>set(d=>({...d,valorTotal:v}))}/>}
         <Fld T={T} label="Forma de Pagamento" value={data.formaPagamento} onChange={v=>set(d=>({...d,formaPagamento:v}))} options={FORMAS}/>
+        {data.tipoHonor!=="exito"&&<>
         <div style={{gridColumn:"1/-1",display:"flex",flexDirection:"column",gap:5}}>
           <label className="field-label" style={{color:T.muted}}>Modo de pagamento</label>
           <div style={{display:"flex",gap:6,maxWidth:360}}>
@@ -282,6 +293,7 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
           <div style={{gridColumn:"1/-1"}}><Fld T={T} label="Data do pagamento da 1ª parcela (as demais: 1 mês após a anterior)" type="date" value={data.primeiraData||""} onChange={v=>set(d=>({...d,primeiraData:v}))}/></div>
         </>}
         {data.tipoPgto&&<div style={{gridColumn:"1/-1"}}><button type="button" className="bhov" onClick={gerarCron} style={{...btnTipo(false),flex:"none",padding:"8px 14px"}}>Gerar cronograma de honorários</button></div>}
+        </>}
         <Fld T={T} label="Prazos" value={data.prazos} onChange={v=>set(d=>({...d,prazos:v}))}/>
         <Fld T={T} label="Status" value={data.status} onChange={v=>set(d=>({...d,status:v}))} options={Object.entries(STATUS_CFG).map(([k,v])=>({v:k,l:v.label}))}/>
         <div style={{gridColumn:"1/-1"}}><Fld T={T} label="Observações" value={data.observacoes} onChange={v=>set(d=>({...d,observacoes:v}))} type="textarea"/></div>
@@ -289,7 +301,7 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
       <SecTitle T={T}>Parcelas do Honorário</SecTitle>
       {(data.schedule||[]).length>0?<TabelaHonorarios T={T} data={data} onToggle={togS} onRemove={remS}/>:<div style={{fontSize:12,color:T.muted,marginBottom:10}}>Nenhuma parcela ainda. Escolha o modo de pagamento acima e gere o cronograma, ou adicione uma parcela abaixo.</div>}
       {data.parceiroId&&!parcPct&&<div style={{fontSize:11,color:T.warnText,marginBottom:8}}>Informe a % do parceiro para calcular a parte dele.</div>}
-      <div style={{background:T.successBg,borderRadius:7,padding:"7px 10px",fontSize:12,color:T.successText,marginBottom:12}}>{data.advogado||"Adv. Principal"}: {julPct}% = {fmt(total*julPct/100)}{parcPct>0?` · Parceiro: ${parcPct}% = ${fmt(total*parcPct/100)}`:""}</div>
+      {data.tipoHonor!=="exito"&&<div style={{background:T.successBg,borderRadius:7,padding:"7px 10px",fontSize:12,color:T.successText,marginBottom:12}}>{data.advogado||"Adv. Principal"}: {julPct}% = {fmt(total*julPct/100)}{parcPct>0?` · Parceiro: ${parcPct}% = ${fmt(total*parcPct/100)}`:""}</div>}
       <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:8}}>
         <select value={nS.mes} onChange={e=>sS(d=>({...d,mes:Number(e.target.value)}))} style={inpS}>{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>
         <input type="number" value={nS.ano} onChange={e=>sS(d=>({...d,ano:Number(e.target.value)}))} style={{width:80,...inpS}}/>
@@ -381,7 +393,7 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
     nome:nomeIni,sexo:ex.sexo||"",nacionalidade:ex.nacionalidade||"",estadoCivil:ex.estadoCivil||"",profissao:ex.profissao||"",
     rg:ex.rg||"",cpf:ex.cpf||"",endereco:ex.endereco||"",cep:ex.cep||"",cidade:ex.cidade||"Cascavel",uf:"PR",
     telefone:ex.telefone||contrato?.telefone||"",email:ex.email||"",data:hoje,
-    objeto:"",perc:"",valorTotal:contrato?.valorTotal||"",entrada:"",entradaData:"",nParcelas:contrato?.totalParcelas||1,valorParcela:"",primeiraData:"",pix:"45991141317",fixoExtraj:""});
+    objeto:"",perc:contrato?.percExito||"",valorTotal:contrato?.valorTotal||"",entrada:"",entradaData:"",nParcelas:contrato?.totalParcelas||1,valorParcela:"",primeiraData:"",pix:"45991141317",fixoExtraj:""});
   const u=k=>v=>setF(p=>({...p,[k]:v}));
   const tit=modo==="contrato"?"Gerar contrato (Word)":modo==="procuracao"?"Gerar procuração (Word)":"Declaração de hipossuficiência (Word)";
   const honor=modelo?.honor;
@@ -476,6 +488,9 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
     </Modal>);
 }
 
+/* total de um contrato: fixo (não existe no êxito puro) + êxito lançado */
+const totalContrato=c=>(c.tipoHonor==="exito"?0:fmtN(c.valorTotal))+fmtN(c.valorExito);
+
 /* próxima parcela vincenda: a não paga com vencimento no mês atual ou depois (a mais próxima) */
 function proximaVincenda(c){
   const hoje=new Date(); const idxHoje=hoje.getFullYear()*12+hoje.getMonth();
@@ -489,7 +504,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
   const [gerador,setGerador]=useState(null); // {modo,contrato}
   const [loading,setLoading]=useState(false);const [loadMsg,setLoadMsg]=useState("");const [error,setError]=useState("");
   const [drag,setDrag]=useState(false);const [modal,setModal]=useState(null);const [editMode,setEditMode]=useState(false);
-  const [editData,setEditData]=useState({});const [nA,sA]=useState({nome:"",pct:""});
+  const [editData,setEditData]=useState({});const [nA,sA]=useState({nome:"",pct:""});const [sent,setSent]=useState({causa:"",data:""});
   const [nS,sS]=useState({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});
   const [showNew,setShowNew]=useState(false);const [nd,setNd]=useState(newC());
   const [nA2,sA2]=useState({nome:"",pct:""});const [nS2,sS2]=useState({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});
@@ -524,11 +539,26 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
     }catch(e){setError(e.message||"Erro.");}finally{setLoading(false);setLoadMsg("");}
   }
   function saveNew(){if(!nd.cliente||!nd.cliente.trim()){notify("Informe o nome do cliente para salvar o contrato.");return;}const novo={...nd,id:genId(),dataUpload:new Date().toLocaleDateString("pt-BR")};setContracts(p=>[novo,...p]);setShowNew(false);setNd(newC());sA2({nome:"",pct:""});notify("Contrato cadastrado. Use os botões de documento na linha para gerar contrato, procuração ou declaração.");}
-  function openM(c){setModal(c);setEditData({...c});setEditMode(false);sA({nome:"",pct:""});sS({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});}
+  function openM(c){setModal(c);setSent({causa:"",data:""});setEditData({...c});setEditMode(false);sA({nome:"",pct:""});sS({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});}
   function saveEdit(){setContracts(p=>p.map(c=>c.id===editData.id?{...editData}:c));setModal({...editData});setEditMode(false);}
+  async function lancarExito(){
+    const parseBR=v=>{let t=String(v??"").trim();if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");return parseFloat(t.replace(/[^\d.-]/g,""))||0;};
+    const perc=fmtN(modal.percExito), causa=parseBR(sent.causa);
+    if(!(perc>0)){notify("Informe a % de êxito no cadastro do contrato (Editar).");return;}
+    if(!(causa>0)||!sent.data){notify("Informe o valor da causa e a data da sentença.");return;}
+    const DESC="Honorários de êxito (sentença)";
+    if((modal.schedule||[]).some(x=>x.descricao===DESC)&&!await askConfirm("Já existe honorário de êxito lançado. Substituir pelo novo valor?"))return;
+    const [y,m,d]=sent.data.split("-").map(Number);
+    const valorE=Math.round(causa*perc)/100; // causa em reais × % → reais com centavos
+    const linha={id:genId(),ano:y,mes:m,dia:d,valor:valorE,descricao:DESC,pago:false};
+    const upd={...modal,valorCausa:String(causa),dataSentenca:sent.data,valorExito:String(valorE),
+      schedule:[...(modal.schedule||[]).filter(x=>x.descricao!==DESC),linha]};
+    setContracts(p=>p.map(c=>c.id===upd.id?upd:c));setModal(upd);setSent({causa:"",data:""});
+    notify("Honorário de êxito lançado: "+fmt(valorE));
+  }
   function updSt(id,status){setContracts(p=>p.map(c=>c.id===id?{...c,status}:c));if(modal?.id===id)setModal(s=>({...s,status}));}
   async function del(id){if(!await askConfirm("Remover este contrato?"))return;setContracts(p=>p.filter(c=>c.id!==id));setModal(null);}
-  const tot=contracts.reduce((s,c)=>s+fmtN(c.valorTotal),0);
+  const tot=contracts.reduce((s,c)=>s+totalContrato(c),0);
 
   return(
     <div>
@@ -582,7 +612,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
                   <td style={{padding:"10px 12px"}}><div style={{fontWeight:500,color:T.strong,fontSize:13}}><ClienteLink nome={c.cliente}/></div>{c.telefone&&<div style={{marginTop:2}}><PhoneLink phone={c.telefone}/></div>}</td>
                   <td style={{padding:"10px 12px",fontSize:11,color:T.muted,maxWidth:130,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}} title={c.numeroProcesso}>{c.numeroProcesso||"—"}</td>
                   <td style={{padding:"10px 12px",color:T.accent,fontWeight:700}}>
-                    {fmt(c.valorTotal)}
+                    {c.tipoHonor==="exito"&&!c.valorExito?<span style={{color:T.muted,fontWeight:500}}>a apurar</span>:fmt(totalContrato(c))}
                     {(()=>{const pv=proximaVincenda(c);return pv&&<div style={{fontSize:11,fontWeight:500,color:T.warnText||T.muted,marginTop:2,whiteSpace:"nowrap"}}>Próx. parcela: {fmt(pv.valor)} · {MFS[pv.mes-1]}/{pv.ano}</div>;})()}
                   </td>
                   <td style={{padding:"10px 12px",whiteSpace:"nowrap"}}><StatusIcon status={c.status} size={15}/> <select value={c.status} onChange={e=>updSt(c.id,e.target.value)} style={{background:T.card2,color:st.color,border:`1px solid ${st.color}55`,borderRadius:6,padding:"3px 8px",fontSize:11,fontFamily:"var(--font-ui)",cursor:"pointer",appearance:"none"}}>{Object.entries(STATUS_CFG).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></td>
@@ -605,11 +635,20 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
           {editMode?<CForm T={T} data={editData} set={setEditData} nA={nA} sA={sA} nS={nS} sS={sS} parceiros={parceiros} clientesCad={clientesCad}/>
           :<div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14}}>
-              {[["Área",<ABadge area={modal.areaAtuacao}/>],["Tipo do processo",modal.tipoProcesso||"—"],["Advogado",modal.advogado],["Cliente",modal.cliente],["CPF",modal.cpf||"—"],["E-mail",modal.email||"—"],["Telefone",<PhoneLink phone={modal.telefone}/>],["Nº Processo",modal.numeroProcesso||"—"],["Parceiro",modal.parceiroId?`${(parceiros||[]).find(x=>x.id===modal.parceiroId)?.nome||"—"} · ${fmtN(modal.parceiroPct)}%`:"—"],["Modo de pagamento",modal.tipoPgto==="parcelado"?"Parcelado":modal.tipoPgto==="avista"?"À vista":"—"],["Valor Total",fmt(modal.valorTotal)],["Forma de Pgto",modal.formaPagamento||"—"],["Parcelas",modal.totalParcelas>1?`${modal.totalParcelas}× ${fmt(modal.valorParcela)}`:"À vista"],["Status",<span style={{display:"inline-flex",alignItems:"center",gap:6}}><StatusIcon status={modal.status}/>{STATUS_CFG[modal.status]?.label}</span>],["Cadastrado",modal.dataUpload]].map(([l,v])=>(
+              {[["Área",<ABadge area={modal.areaAtuacao}/>],["Tipo do processo",modal.tipoProcesso||"—"],["Advogado",modal.advogado],["Cliente",modal.cliente],["CPF",modal.cpf||"—"],["E-mail",modal.email||"—"],["Telefone",<PhoneLink phone={modal.telefone}/>],["Nº Processo",modal.numeroProcesso||"—"],["Parceiro",modal.parceiroId?`${(parceiros||[]).find(x=>x.id===modal.parceiroId)?.nome||"—"} · ${fmtN(modal.parceiroPct)}%`:"—"],["Modo de pagamento",modal.tipoPgto==="parcelado"?"Parcelado":modal.tipoPgto==="avista"?"À vista":"—"],[modal.tipoHonor==="exito"?"Honorário":"Valor Total",modal.tipoHonor==="exito"?(modal.valorExito?fmt(totalContrato(modal))+" (êxito)":"a apurar na sentença"):(modal.tipoHonor==="misto"?fmt(fmtN(modal.valorTotal))+" fixo + "+(modal.valorExito?fmt(fmtN(modal.valorExito))+" êxito":"êxito a apurar"):fmt(modal.valorTotal))],["Forma de Pgto",modal.formaPagamento||"—"],["Parcelas",modal.totalParcelas>1?`${modal.totalParcelas}× ${fmt(modal.valorParcela)}`:"À vista"],["Status",<span style={{display:"inline-flex",alignItems:"center",gap:6}}><StatusIcon status={modal.status}/>{STATUS_CFG[modal.status]?.label}</span>],["Cadastrado",modal.dataUpload]].map(([l,v])=>(
                 <div key={l} style={{background:T.card2,borderRadius:8,padding:"10px 13px",border:`1px solid ${T.border}`}}><div style={{fontSize:10,color:T.muted,textTransform:"uppercase",marginBottom:3}}>{l}</div><div style={{color:T.strong,fontSize:13}}>{v||"—"}</div></div>
               ))}
               {modal.observacoes&&<div style={{gridColumn:"1/-1",background:T.card2,borderRadius:8,padding:"10px 13px",border:`1px solid ${T.border}`}}><div style={{fontSize:10,color:T.muted,textTransform:"uppercase",marginBottom:3}}>Observações</div><div style={{color:T.text,fontSize:12,whiteSpace:"pre-wrap"}}>{modal.observacoes}</div></div>}
             </div>
+            {(modal.tipoHonor==="exito"||modal.tipoHonor==="misto")&&!editMode&&<div style={{background:T.card2,border:`1px solid ${T.border}`,borderRadius:10,padding:"12px 14px"}}>
+              <div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Honorário de êxito · {fmtN(modal.percExito)}% sobre o valor da causa</div>
+              {modal.valorExito&&<div style={{fontSize:12,color:T.text,marginBottom:8}}>Lançado: causa {fmt(fmtN(modal.valorCausa))} em {fmtDt(modal.dataSentenca)} → honorário {fmt(fmtN(modal.valorExito))}</div>}
+              <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
+                <input placeholder="Valor da causa (R$)" value={sent.causa} onChange={e=>setSent(x=>({...x,causa:e.target.value}))} style={{width:170,background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"6px 10px",color:T.text,fontSize:12}}/>
+                <input type="date" value={sent.data} onChange={e=>setSent(x=>({...x,data:e.target.value}))} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"6px 10px",color:T.text,fontSize:12}}/>
+                <Btn T={T} variant="ghost" onClick={lancarExito}>{modal.valorExito?"Atualizar na sentença":"Lançar na sentença"}</Btn>
+              </div>
+            </div>}
             {(modal.schedule||[]).length>0&&<div><div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Parcelas do honorário</div><TabelaHonorarios T={T} data={modal} onToggle={sid=>{const next=(modal.schedule||[]).map(x=>x.id===sid?{...x,pago:!x.pago}:x);setContracts(p=>p.map(c=>c.id===modal.id?{...c,schedule:next}:c));setModal(m=>({...m,schedule:next}));}}/></div>}
           </div>}
         </Modal>
