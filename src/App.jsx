@@ -1479,6 +1479,7 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
     setMsgAtualizar(msgPadrao(lista[0]));
     setErroIA("");
   }
+  function sairFila(){setModoFila(false);setModalAtualizar(null);setFila([]);setFilaIdx(0);}
   function proximoFila(){
     const next=filaIdx+1;
     if(next>=fila.length){setModoFila(false);setModalAtualizar(null);setFila([]);notify("Todos os clientes da fila foram enviados!");return;}
@@ -1662,7 +1663,7 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
                 </div>
                 {modoFila&&<div style={{fontSize:11,color:T.warnText,fontWeight:600,marginTop:3}}>Fila: {filaIdx+1} de {fila.length} clientes</div>}
               </div>
-              {!modoFila&&<button onClick={()=>setModalAtualizar(null)} style={{background:"none",border:"none",color:T.muted,fontSize:20,cursor:"pointer"}}><X size={14}/></button>}
+              <button onClick={()=>modoFila?sairFila():setModalAtualizar(null)} title={modoFila?"Sair da fila":"Fechar"} style={{background:"none",border:"none",color:T.muted,fontSize:20,cursor:"pointer"}}><X size={14}/></button>
             </div>
 
             <div style={{overflowY:"auto",flex:1,padding:"18px 24px"}}>
@@ -1712,7 +1713,7 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
 
             {/* footer ações */}
             <div style={{padding:"14px 24px",borderTop:`1px solid ${T.border}`,display:"flex",gap:10,alignItems:"center"}}>
-              {!modoFila&&<button onClick={()=>setModalAtualizar(null)} style={{background:T.border,color:T.text,border:"none",borderRadius:7,padding:"8px 16px",fontSize:12,cursor:"pointer",fontFamily:"var(--font-ui)"}}>Cancelar</button>}
+              <button onClick={()=>modoFila?sairFila():setModalAtualizar(null)} style={{background:T.border,color:T.text,border:"none",borderRadius:7,padding:"8px 16px",fontSize:12,cursor:"pointer",fontFamily:"var(--font-ui)"}}>{modoFila?"Sair da fila":"Cancelar"}</button>
               <div style={{flex:1}}/>
               <button
                 onClick={()=>{enviarWhatsApp(modalAtualizar,msgAtualizar);if(modoFila){setTimeout(()=>proximoFila(),600);}else{setModalAtualizar(null);}}}
