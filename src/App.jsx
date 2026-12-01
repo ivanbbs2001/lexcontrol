@@ -99,7 +99,7 @@ const waLink=phone=>{const d=phone.replace(/\D/g,"");const num=d.length===11||d.
 const ADV_PRINCIPAL = "Juliana";
 const LOGO_SRC=import.meta.env.BASE_URL+"logo.png";
 
-const newC=()=>({id:null,nomeArquivo:"",advogado:ADV_PRINCIPAL,cliente:"",telefone:"",cpf:"",email:"",tipoProcesso:"",parceiroPct:"",tipoPgto:"",entradaValor:"",entradaData:"",primeiraData:"",dataAvista:"",numeroProcesso:"",areaAtuacao:"Cível",valorTotal:"",formaPagamento:"",totalParcelas:1,valorParcela:"",prazos:"",observacoes:"",status:"pendente",dataUpload:new Date().toLocaleDateString("pt-BR"),coAdvogados:[],schedule:[]});
+const newC=()=>({id:null,nomeArquivo:"",advogado:ADV_PRINCIPAL,cliente:"",telefone:"",cpf:"",email:"",tipoProcesso:"",parceiroPct:"",tipoPgto:"",entradaValor:"",entradaData:"",primeiraData:"",dataAvista:"",numeroProcesso:"",areaAtuacao:"Cível",valorTotal:"",formaPagamento:"",totalParcelas:1,valorParcela:"",prazos:"",observacoes:"",status:"pendente",dataUpload:new Date().toLocaleDateString("pt-BR"),schedule:[]});
 const newP=()=>({id:null,cliente:"",advogado:ADV_PRINCIPAL,coAdvogado:"",percCoAdv:"",telefone:"",numeroProcesso:"",areaAtuacao:"Cível",descricao:"",valor:"",mes:new Date().getMonth()+1,ano:new Date().getFullYear(),formaPagamento:"PIX",pago:false,dataLancamento:new Date().toLocaleDateString("pt-BR")});
 
 /* ═══════════════════════════════════════════════════════
@@ -151,8 +151,6 @@ const PhoneLink=({phone})=>{
    CONTRATO FORM
 ═══════════════════════════════════════════════════════ */
 function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
-  function addA(){if(!nA.nome||!nA.pct)return;set(d=>({...d,coAdvogados:[...(d.coAdvogados||[]),{id:genId(),nome:nA.nome,percentual:nA.pct}]}));sA({nome:"",pct:""});}
-  function remA(id){set(d=>({...d,coAdvogados:d.coAdvogados.filter(a=>a.id!==id)}));}
   function addS(){if(!nS.valor)return;set(d=>({...d,schedule:[...(d.schedule||[]),{id:genId(),...nS,valor:fmtN(nS.valor)}]}));sS({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});}
   function togS(sid){set(d=>({...d,schedule:d.schedule.map(s=>s.id===sid?{...s,pago:!s.pago}:s)}));}
   function remS(sid){set(d=>({...d,schedule:d.schedule.filter(s=>s.id!==sid)}));}
@@ -161,9 +159,8 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
     const c=k?clientesCad.find(x=>x.nome.trim().toLowerCase()===k):null;
     set(d=>c?({...d,cliente:c.nome,telefone:c.telefone||"",cpf:c.cpf||"",email:c.email||""}):({...d,cliente:v}));
   }
-  const coSum=(data.coAdvogados||[]).reduce((s,a)=>s+fmtN(a.percentual),0);
   const parcPct=data.parceiroId?fmtN(data.parceiroPct):0;
-  const julPct=100-parcPct-coSum;
+  const julPct=100-parcPct;
   const total=fmtN(data.valorTotal);
   const ent=fmtN(data.entradaValor);
   const nParc=parseInt(data.totalParcelas)||0;
@@ -249,37 +246,21 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
         <Fld T={T} label="Status" value={data.status} onChange={v=>set(d=>({...d,status:v}))} options={Object.entries(STATUS_CFG).map(([k,v])=>({v:k,l:v.label}))}/>
         <div style={{gridColumn:"1/-1"}}><Fld T={T} label="Observações" value={data.observacoes} onChange={v=>set(d=>({...d,observacoes:v}))} type="textarea"/></div>
       </div>
-      <SecTitle T={T}>Co-advogados</SecTitle>
-      <div style={{marginBottom:16}}>
-        {(data.coAdvogados||[]).map(a=>(
-          <div key={a.id} style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,background:T.card2,borderRadius:7,padding:"7px 10px"}}>
-            <span style={{flex:1,color:T.infoText}}>{a.nome}</span>
-            <span style={{color:T.accent,fontWeight:600}}>{a.percentual}%</span>
-            <span style={{color:T.muted,fontSize:11}}>{fmt(total*fmtN(a.percentual)/100)}</span>
-            <button className="bhov" onClick={()=>remA(a.id)} style={{background:"none",border:"none",color:T.dangerText,fontSize:14}}><X size={14}/></button>
-          </div>
-        ))}
-        <div style={{display:"flex",gap:8}}>
-          <input placeholder="Nome" value={nA.nome} onChange={e=>sA(d=>({...d,nome:e.target.value}))} style={{flex:1,...inpS}}/>
-          <input placeholder="%" value={nA.pct} onChange={e=>sA(d=>({...d,pct:e.target.value}))} type="number" style={{width:70,...inpS}}/>
-          <Btn T={T} variant="ghost" onClick={addA}>+ Add</Btn>
-        </div>
-      </div>
       <SecTitle T={T}>Parcelas do Honorário</SecTitle>
       {(data.schedule||[]).length>0?(
         <div style={{overflowX:"auto",border:`1px solid ${T.border}`,borderRadius:8,marginBottom:10}}>
           <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:520}}>
-            <thead><tr>{["Nome parcela","Total da parcela","Valor Juliana","Valor parceiro","Status de pagamento"].map(h=><th key={h} style={{textAlign:h.startsWith("Valor")||h.startsWith("Total")?"right":"left",padding:"7px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.06em",borderBottom:`1px solid ${T.border2}`,background:T.card2}}>{h}</th>)}<th style={{background:T.card2,borderBottom:`1px solid ${T.border2}`}}></th></tr></thead>
+            <thead><tr>{["Nome parcela","Total da parcela","Valor Juliana","Valor parceiro","Status de pagamento"].map(h=><th key={h} style={{textAlign:h==="Nome parcela"?"left":"center",padding:"7px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.06em",borderBottom:`1px solid ${T.border2}`,background:T.card2}}>{h}</th>)}<th style={{background:T.card2,borderBottom:`1px solid ${T.border2}`}}></th></tr></thead>
             <tbody>
               {data.schedule.map(s=>{
                 const v=fmtN(s.valor);
                 return(
                   <tr key={s.id} style={{background:s.pago?T.successBg+"55":"transparent"}}>
                     <td style={{padding:"7px 10px",borderBottom:`1px solid ${T.border}`,color:T.strong,fontWeight:s.descricao==="ENTRADA"?700:500}}>{s.descricao||"Parcela"}<div style={{fontSize:10,color:T.muted}}>{s.dia?String(s.dia).padStart(2,"0"):""}{s.dia?"/":""}{String(s.mes).padStart(2,"0")}/{s.ano}</div></td>
-                    <td style={{padding:"7px 10px",textAlign:"right",borderBottom:`1px solid ${T.border}`,fontWeight:600}}>{fmt(v)}</td>
-                    <td style={{padding:"7px 10px",textAlign:"right",borderBottom:`1px solid ${T.border}`,color:T.successText,fontWeight:600}}>{fmt(v*julPct/100)}</td>
-                    <td style={{padding:"7px 10px",textAlign:"right",borderBottom:`1px solid ${T.border}`,color:T.infoText}}>{parcPct>0?fmt(v*parcPct/100):"—"}</td>
-                    <td style={{padding:"7px 10px",borderBottom:`1px solid ${T.border}`}}>
+                    <td style={{padding:"7px 10px",textAlign:"center",borderBottom:`1px solid ${T.border}`,fontWeight:600,whiteSpace:"nowrap"}}>{fmt(v)}</td>
+                    <td style={{padding:"7px 10px",textAlign:"center",borderBottom:`1px solid ${T.border}`,color:T.successText,fontWeight:600,whiteSpace:"nowrap"}}>{fmt(v*julPct/100)}</td>
+                    <td style={{padding:"7px 10px",textAlign:"center",borderBottom:`1px solid ${T.border}`,color:T.infoText,whiteSpace:"nowrap"}}>{parcPct>0?fmt(v*parcPct/100):"—"}</td>
+                    <td style={{padding:"7px 10px",textAlign:"center",borderBottom:`1px solid ${T.border}`}}>
                       <button type="button" className="bhov" onClick={()=>togS(s.id)} style={{background:s.pago?T.successBg:T.card2,color:s.pago?T.successText:T.warnText,border:`1px solid ${T.border2}`,borderRadius:6,padding:"3px 9px",fontSize:11,cursor:"pointer",whiteSpace:"nowrap"}}>{s.pago?"✓ Pago":"Pendente"}</button>
                     </td>
                     <td style={{padding:"7px 6px",borderBottom:`1px solid ${T.border}`}}><button type="button" className="bhov" title="Remover parcela" onClick={()=>remS(s.id)} style={{background:"none",border:"none",color:T.muted,cursor:"pointer"}}><X size={14}/></button></td>
@@ -289,9 +270,9 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
             </tbody>
             <tfoot><tr>
               <td style={{padding:"7px 10px",fontWeight:700,color:T.strong}}>Total</td>
-              <td style={{padding:"7px 10px",textAlign:"right",fontWeight:700}}>{fmt(data.schedule.reduce((s,x)=>s+fmtN(x.valor),0))}</td>
-              <td style={{padding:"7px 10px",textAlign:"right",fontWeight:700,color:T.successText}}>{fmt(data.schedule.reduce((s,x)=>s+fmtN(x.valor)*julPct/100,0))}</td>
-              <td style={{padding:"7px 10px",textAlign:"right",fontWeight:700,color:T.infoText}}>{parcPct>0?fmt(data.schedule.reduce((s,x)=>s+fmtN(x.valor)*parcPct/100,0)):"—"}</td>
+              <td style={{padding:"7px 10px",textAlign:"center",fontWeight:700,whiteSpace:"nowrap"}}>{fmt(data.schedule.reduce((s,x)=>s+fmtN(x.valor),0))}</td>
+              <td style={{padding:"7px 10px",textAlign:"center",fontWeight:700,color:T.successText,whiteSpace:"nowrap"}}>{fmt(data.schedule.reduce((s,x)=>s+fmtN(x.valor)*julPct/100,0))}</td>
+              <td style={{padding:"7px 10px",textAlign:"center",fontWeight:700,color:T.infoText,whiteSpace:"nowrap"}}>{parcPct>0?fmt(data.schedule.reduce((s,x)=>s+fmtN(x.valor)*parcPct/100,0)):"—"}</td>
               <td colSpan={2}></td>
             </tr></tfoot>
           </table>
@@ -596,7 +577,6 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
               ))}
               {modal.observacoes&&<div style={{gridColumn:"1/-1",background:T.card2,borderRadius:8,padding:"10px 13px",border:`1px solid ${T.border}`}}><div style={{fontSize:10,color:T.muted,textTransform:"uppercase",marginBottom:3}}>Observações</div><div style={{color:T.text,fontSize:12,whiteSpace:"pre-wrap"}}>{modal.observacoes}</div></div>}
             </div>
-            {(modal.coAdvogados||[]).length>0&&<div style={{marginBottom:12}}><div style={{fontSize:11,color:T.muted,textTransform:"uppercase",marginBottom:8}}>Divisão de Honorários</div><div style={{background:T.card2,borderRadius:8,border:`1px solid ${T.border}`,overflow:"hidden"}}>{[{nome:modal.advogado||"Adv. Principal",percentual:100-(modal.coAdvogados||[]).reduce((s,a)=>s+fmtN(a.percentual),0),principal:true},...(modal.coAdvogados||[])].map((a,i)=><div key={i} style={{display:"flex",alignItems:"center",gap:12,padding:"8px 13px",borderBottom:i<modal.coAdvogados.length?`1px solid ${T.border}`:"none"}}><span style={{flex:1,color:a.principal?T.accent:T.infoText,fontWeight:a.principal?600:400}}>{a.nome}</span><span style={{color:T.muted}}>{a.percentual}%</span><span style={{color:T.accent,fontWeight:600}}>{fmt(fmtN(modal.valorTotal)*fmtN(a.percentual)/100)}</span></div>)}</div></div>}
             {(modal.schedule||[]).length>0&&<div><div style={{fontSize:11,color:T.muted,textTransform:"uppercase",marginBottom:8}}>Cronograma</div>{modal.schedule.map(s=><div key={s.id} style={{display:"flex",alignItems:"center",gap:10,marginBottom:6,background:s.pago?T.successBg:T.card2,borderRadius:7,padding:"8px 12px",border:`1px solid ${s.pago?T.successText+"33":T.border}`}}><span style={{color:T.muted,fontSize:11,minWidth:52}}>{MFS[s.mes-1]}/{s.ano}</span><span style={{color:T.accent,fontWeight:700}}>{fmt(s.valor)}</span><span style={{flex:1,color:T.muted,fontSize:11}}>{s.descricao}</span><span style={{fontSize:11,color:s.pago?T.successText:T.warnText,fontWeight:600}}>{s.pago?"Pago":"Pendente"}</span></div>)}</div>}
           </div>}
         </Modal>
@@ -613,8 +593,8 @@ const toISO0=()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMo
 function PlanilhaPag({T,contracts,setContracts,manual,setManual,parceiros,mes,setMes,ano,setAno,onLista}){
   const now=new Date();const cur=now.getFullYear()*12+now.getMonth()+1;
   const [soDebito,setSoDebito]=useState(false);
-  const nomeParc=c=>{const p=(parceiros||[]).find(x=>x.id===c.parceiroId);const n=[];if(p?.nome)n.push(p.nome);(c.coAdvogados||[]).forEach(a=>{if(a.nome&&!n.includes(a.nome))n.push(a.nome);});return n.join(", ");};
-  const percC=c=>(c.coAdvogados||[]).reduce((s,a)=>s+fmtN(a.percentual),0)+(c.parceiroId?fmtN(c.parceiroPct):0);
+  const nomeParc=c=>{const p=(parceiros||[]).find(x=>x.id===c.parceiroId);const n=[];if(p?.nome)n.push(p.nome);return n.join(", ");};
+  const percC=c=>(c.parceiroId?fmtN(c.parceiroPct):0);
   const rows=[
     ...contracts.flatMap(c=>(c.schedule||[]).map(s=>({k:"s"+s.id,t:"s",cid:c.id,id:s.id,mes:s.mes,ano:s.ano,dia:s.dia,av:s.avisoEm,cliente:c.cliente,tel:c.telefone,parc:nomeParc(c),valor:fmtN(s.valor),perc:percC(c),pago:!!s.pago,dp:s.dataPgto,desc:s.descricao}))),
     ...manual.map(p=>({k:"m"+p.id,t:"m",id:p.id,mes:p.mes,ano:p.ano,dia:p.dia,av:p.avisoEm,cliente:p.cliente,tel:p.telefone,parc:p.temParceria?(p.coAdvogado||""):"",valor:fmtN(p.valor),perc:p.temParceria?fmtN(p.percCoAdv):0,pago:!!p.pago,dp:p.dataPgto,desc:p.descricao}))
@@ -873,8 +853,6 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
         :<div style={{display:"flex",flexDirection:"column",gap:10}}>
           {all.map(e=>{
             const isSch=e._t==="s",c=isSch?e.contrato:null;
-            const coAdvs=isSch?(c.coAdvogados||[]):[];
-            const primP=100-coAdvs.reduce((s,a)=>s+fmtN(a.percentual),0);
             const area=isSch?c.areaAtuacao:e.areaAtuacao;
             const aColor=AREA_COLORS[area]||"#94a3b8";
             return(
@@ -934,20 +912,6 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
                     </div>
                   </div>
                 </div>
-                {coAdvs.length>0&&(
-                  <div style={{borderTop:`1px solid ${T.border}`,padding:"10px 18px",background:T.card2}}>
-                    <div style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:8}}>Divisão Proporcional</div>
-                    <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
-                      {[{nome:c.advogado||ADV_PRINCIPAL,percentual:primP},...coAdvs].map((a,i)=>(
-                        <div key={i} style={{background:T.card,borderRadius:8,padding:"8px 12px",border:`1px solid ${T.border}`,flex:"1 1 130px"}}>
-                          <div style={{fontSize:11,color:i===0?T.accent:T.infoText,fontWeight:600}}>{a.nome}</div>
-                          <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:16,color:T.strong,fontWeight:700}}>{fmt(fmtN(e.valor)*fmtN(a.percentual)/100)}</div>
-                          <div style={{fontSize:10,color:T.muted}}>{a.percentual}%</div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             );
           })}
