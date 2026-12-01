@@ -154,6 +154,7 @@ const PhoneLink=({phone})=>{
 const PIX_COBRANCA="45-99114-1317";
 const parcelaVenceEm=s=>new Date(Number(s.ano),Number(s.mes)-1,Number(s.dia)||new Date(Number(s.ano),Number(s.mes),0).getDate());
 const isAtrasada=s=>!s.pago&&!!s.ano&&!!s.mes&&parcelaVenceEm(s)<new Date(new Date().setHours(0,0,0,0));
+const valorAtrasado=c=>(c.schedule||[]).filter(isAtrasada).reduce((a,s)=>a+fmtN(s.valor),0);
 function mensagemCobranca(c){
   const sched=c.schedule||[];
   const atr=sched.filter(isAtrasada);
@@ -649,6 +650,10 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
                   <td style={{padding:"10px 12px",color:T.accent,fontWeight:700}}>
                     {c.tipoHonor==="exito"&&!c.valorExito?<span style={{color:T.muted,fontWeight:500}}>a apurar</span>:fmt(totalContrato(c))}
                     {(()=>{const pv=proximaVincenda(c);return pv&&<div style={{fontSize:11,fontWeight:500,color:T.warnText||T.muted,marginTop:2,whiteSpace:"nowrap"}}>Próx. parcela: {fmt(pv.valor)} · {MFS[pv.mes-1]}/{pv.ano}</div>;})()}
+                    {valorAtrasado(c)>0&&<div style={{marginTop:4}}>
+                      <div style={{fontSize:11,color:"#dc2626",fontWeight:700,whiteSpace:"nowrap"}}>Em atraso: {fmt(valorAtrasado(c))}</div>
+                      <button type="button" className="bhov" title="Cobrar pelo WhatsApp" onClick={()=>setCobr(mensagemCobranca(c))} style={{marginTop:3,background:"#25d36622",color:"#25d366",border:"1px solid #25d36655",borderRadius:6,padding:"2px 7px",fontSize:10,cursor:"pointer",fontWeight:600,whiteSpace:"nowrap"}}><MessageCircle size={11} style={{verticalAlign:"-1px"}}/> cobrar no WhatsApp</button>
+                    </div>}
                   </td>
                   <td style={{padding:"10px 12px",whiteSpace:"nowrap"}}><StatusIcon status={c.status} size={15}/> <select value={c.status} onChange={e=>updSt(c.id,e.target.value)} style={{background:T.card2,color:st.color,border:`1px solid ${st.color}55`,borderRadius:6,padding:"3px 8px",fontSize:11,fontFamily:"var(--font-ui)",cursor:"pointer",appearance:"none"}}>{Object.entries(STATUS_CFG).map(([k,v])=><option key={k} value={k}>{v.label}</option>)}</select></td>
                   <td style={{padding:"10px 12px",color:T.muted,fontSize:11,whiteSpace:"nowrap"}}>{c.dataUpload}</td>
