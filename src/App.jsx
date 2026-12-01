@@ -390,7 +390,6 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
   const escolhas=modo==="contrato"?MODELOS_CONTRATO:modo==="procuracao"?MODELOS_PROCURACAO:[];
   async function gerar(){
     if(!f.nome.trim()){notify("Informe o nome do cliente.");return;}
-    if(!f.sexo){notify("Informe o sexo do cliente (define a flexão do texto). Cadastre em Clientes.");return;}
     setBusy(true);
     try{
       const {baixarModelo}=await import("./docModelos");
@@ -405,7 +404,7 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
           return [...p,{...EMPTY_CLIENTE(),...limpo}];
         });
       }
-      notify("Documento gerado (veja a pasta Downloads).");onClose();
+      notify(f.sexo?"Documento gerado (veja a pasta Downloads).":"Documento gerado no masculino porque o cliente não tem sexo cadastrado. Revise o texto ou cadastre o sexo em Clientes.");onClose();
     }catch(e){notify("Não foi possível gerar o Word: "+(e.message||e));}finally{setBusy(false);}
   }
   const grid={display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))",gap:12};
