@@ -150,7 +150,37 @@ const PhoneLink=({phone})=>{
 /* ═══════════════════════════════════════════════════════
    CONTRATO FORM
 ═══════════════════════════════════════════════════════ */
-function TabelaHonorarios({T,data,onToggle,onRemove}){
+/* ── cobrança de parcelas em atraso ── */
+const PIX_COBRANCA="45-99114-1317";
+const parcelaVenceEm=s=>new Date(Number(s.ano),Number(s.mes)-1,Number(s.dia)||new Date(Number(s.ano),Number(s.mes),0).getDate());
+const isAtrasada=s=>!s.pago&&!!s.ano&&!!s.mes&&parcelaVenceEm(s)<new Date(new Date().setHours(0,0,0,0));
+function mensagemCobranca(c){
+  const sched=c.schedule||[];
+  const atr=sched.filter(isAtrasada);
+  if(!atr.length)return null;
+  const idx=s=>Number(s.ano)*12+(Number(s.mes)-1);
+  const min=Math.min(...atr.map(idx)), max=Math.max(...atr.map(idx));
+  const total=sched.filter(s=>idx(s)>=min&&idx(s)<=max).reduce((a,s)=>a+fmtN(s.valor),0);
+  const aberto=atr.reduce((a,s)=>a+fmtN(s.valor),0);
+  const mesAno=i=>`${MFL[i%12].toLowerCase()}/${String(Math.floor(i/12)).slice(-2)}`;
+  const ref=min===max?`ao mês de ${mesAno(min)}`:`aos meses de ${mesAno(min)} a ${mesAno(max)}`;
+  const nome=c.cliente||"";
+  const texto=`Olá, ${nome}! Tudo bem?
+
+O financeiro me cobrou dos honorários referente ${ref}, no valor total de ${fmt(total)}. Não encontraram o pagamento dos valores em dia, que seriam o montante de ${fmt(aberto)}. Caso você já tenha realizado, você pode me enviar o comprovante, por gentileza?
+
+Caso você precise ainda fazer o pagamento, aqui está a chave PIX: ${PIX_COBRANCA}
+
+Importante: ao efetuar o pagamento, confira se o nome que aparece é o Juliana Gomes Savi, para garantir que a transferência foi feita corretamente.
+
+Qualquer dúvida, estou à disposição!
+
+Atenciosamente,
+Juliana Savi`;
+  return {nome,telefone:c.telefone||"",texto};
+}
+
+function TabelaHonorarios({T,data,onToggle,onRemove,onCobrar}){
   const parcPct=data.parceiroId?fmtN(data.parceiroPct):0;
   const julPct=100-parcPct;
   const sched=data.schedule||[];
@@ -166,7 +196,7 @@ function TabelaHonorarios({T,data,onToggle,onRemove}){
             return(
               <tr key={s.id} style={{background:s.pago?T.successBg+"55":"transparent"}}>
                 <td style={{padding:"7px 10px",borderBottom:`1px solid ${T.border}`,color:T.strong,fontWeight:s.descricao==="ENTRADA"?700:500}}>{s.descricao||"Parcela"}<div style={{fontSize:10,color:T.muted,fontWeight:400}}>{s.dia?String(s.dia).padStart(2,"0"):""}{s.dia?"/":""}{String(s.mes).padStart(2,"0")}/{s.ano}</div></td>
-                <td style={{...cell,fontWeight:600}}>{fmt(v)}</td>
+                <td style={{...cell,fontWeight:600}}>{fmt(v)}{onCobrar&&isAtrasada(s)&&<button type="button" className="bhov" title="Cobrar pelo WhatsApp" onClick={()=>onCobrar(s)} style={{marginLeft:8,background:"#25d36622",color:"#25d366",border:"1px solid #25d36655",borderRadius:6,padding:"2px 7px",fontSize:10,cursor:"pointer",fontWeight:600,verticalAlign:"middle"}}><MessageCircle size={11} style={{verticalAlign:"-1px"}}/> cobrar</button>}</td>
                 <td style={{...cell,color:T.successText,fontWeight:600}}>{fmt(v*julPct/100)}</td>
                 <td style={{...cell,color:T.infoText}}>{parcPct>0?fmt(v*parcPct/100):"—"}</td>
                 <td style={cell}>
@@ -503,7 +533,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
   const clientesCad=(()=>{const m=new Map();(clientesExtra||[]).forEach(c=>{const k=(c.nome||"").trim().toLowerCase();if(k)m.set(k,{nome:c.nome,telefone:c.telefone||"",cpf:c.cpf||"",email:c.email||""});});(contracts||[]).forEach(c=>{const k=(c.cliente||"").trim().toLowerCase();if(k&&!m.has(k))m.set(k,{nome:c.cliente,telefone:c.telefone||"",cpf:c.cpf||"",email:c.email||""});});return [...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));})();
   const [gerador,setGerador]=useState(null); // {modo,contrato}
   const [loading,setLoading]=useState(false);const [loadMsg,setLoadMsg]=useState("");const [error,setError]=useState("");
-  const [drag,setDrag]=useState(false);const [modal,setModal]=useState(null);const [editMode,setEditMode]=useState(false);
+  const [drag,setDrag]=useState(false);const [modal,setModal]=useState(null);const [editMode,setEditMode]=useState(false);const [cobr,setCobr]=useState(null);
   const [editData,setEditData]=useState({});const [nA,sA]=useState({nome:"",pct:""});const [sent,setSent]=useState({causa:"",data:""});
   const [nS,sS]=useState({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});
   const [showNew,setShowNew]=useState(false);const [nd,setNd]=useState(newC());
@@ -555,6 +585,11 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
       schedule:[...(modal.schedule||[]).filter(x=>x.descricao!==DESC),linha]};
     setContracts(p=>p.map(c=>c.id===upd.id?upd:c));setModal(upd);setSent({causa:"",data:""});
     notify("Honorário de êxito lançado: "+fmt(valorE));
+  }
+  function cobrar(){const m=mensagemCobranca(modal);if(!m){notify("Nenhuma parcela em atraso neste contrato.");return;}setCobr(m);}
+  function abrirWhatsCobranca(){
+    if(!cobr.telefone){notify("Este contrato não tem telefone. Cadastre o telefone do cliente antes.");return;}
+    window.open(waLink(cobr.telefone)+"?text="+encodeURIComponent(cobr.texto),"_blank","noopener");
   }
   function updSt(id,status){setContracts(p=>p.map(c=>c.id===id?{...c,status}:c));if(modal?.id===id)setModal(s=>({...s,status}));}
   async function del(id){if(!await askConfirm("Remover este contrato?"))return;setContracts(p=>p.filter(c=>c.id!==id));setModal(null);}
@@ -649,10 +684,14 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
                 <Btn T={T} variant="ghost" onClick={lancarExito}>{modal.valorExito?"Atualizar na sentença":"Lançar na sentença"}</Btn>
               </div>
             </div>}
-            {(modal.schedule||[]).length>0&&<div><div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Parcelas do honorário</div><TabelaHonorarios T={T} data={modal} onToggle={sid=>{const next=(modal.schedule||[]).map(x=>x.id===sid?{...x,pago:!x.pago}:x);setContracts(p=>p.map(c=>c.id===modal.id?{...c,schedule:next}:c));setModal(m=>({...m,schedule:next}));}}/></div>}
+            {(modal.schedule||[]).length>0&&<div><div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Parcelas do honorário</div><TabelaHonorarios T={T} data={modal} onCobrar={()=>cobrar()} onToggle={sid=>{const next=(modal.schedule||[]).map(x=>x.id===sid?{...x,pago:!x.pago}:x);setContracts(p=>p.map(c=>c.id===modal.id?{...c,schedule:next}:c));setModal(m=>({...m,schedule:next}));}}/></div>}
           </div>}
         </Modal>
       )}
+      {cobr&&<Modal T={T} title="Cobrança pelo WhatsApp" sub={`${cobr.nome}${cobr.telefone?" · "+cobr.telefone:" · sem telefone"}`} onClose={()=>setCobr(null)} width={640}
+        footer={<><Btn T={T} variant="ghost" onClick={()=>setCobr(null)}>Fechar</Btn><Btn T={T} onClick={abrirWhatsCobranca}><MessageCircle size={14}/> Abrir no WhatsApp</Btn></>}>
+        <Fld T={T} type="textarea" label="Mensagem (pode editar antes de enviar)" value={cobr.texto} onChange={v=>setCobr(x=>({...x,texto:v}))}/>
+      </Modal>}
     </div>
   );
 }
