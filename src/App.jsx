@@ -694,9 +694,12 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
           </div>}
         </Modal>
       )}
-      {cobr&&<Modal T={T} title="Cobrança pelo WhatsApp" sub={`${cobr.nome}${cobr.telefone?" · "+cobr.telefone:" · sem telefone"}`} onClose={()=>setCobr(null)} width={640}
+      {cobr&&<Modal T={T} title="Cobrança pelo WhatsApp" sub={`${cobr.nome}${cobr.telefone?" · "+cobr.telefone:" · sem telefone"}`} onClose={()=>setCobr(null)} width={760}
         footer={<><Btn T={T} variant="ghost" onClick={()=>setCobr(null)}>Fechar</Btn><Btn T={T} onClick={abrirWhatsCobranca}><MessageCircle size={14}/> Abrir no WhatsApp</Btn></>}>
-        <Fld T={T} type="textarea" label="Mensagem (pode editar antes de enviar)" value={cobr.texto} onChange={v=>setCobr(x=>({...x,texto:v}))}/>
+        <div>
+          <div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.06em",marginBottom:6}}>Mensagem (pode editar antes de enviar)</div>
+          <textarea value={cobr.texto} onChange={e=>setCobr(x=>({...x,texto:e.target.value}))} rows={20} style={{width:"100%",minHeight:420,background:T.inp,border:`1px solid ${T.border2}`,borderRadius:8,padding:"12px 14px",color:T.text,fontFamily:"var(--font-ui)",fontSize:13,lineHeight:1.55,resize:"vertical",boxSizing:"border-box"}}/>
+        </div>
       </Modal>}
     </div>
   );
