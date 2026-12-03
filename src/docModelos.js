@@ -75,7 +75,11 @@ export function dadosCliente(f) {
   const rg = f.rg || BL, cpf = f.cpf || BL;
   const end = f.endereco || BL;
   const cep = f.cep ? `, CEP ${f.cep}` : `, CEP ${BL}`;
-  const cid = f.cidade || BL, uf = f.uf || "PR";
+  // cidade pode vir do cadastro já com a UF ("Cascavel / PR"): separa para não repetir a sigla
+  const cidRaw = (f.cidade || "").trim();
+  const mUf = cidRaw.match(/^(.*?)\s*[\/\-]\s*([A-Za-z]{2})$/);
+  const cid = mUf ? mUf[1].trim() : (cidRaw || BL);
+  const uf = mUf ? mUf[2].toUpperCase() : (f.uf || "PR");
   const rgTxt = f.rg === "inexistente" ? "" : `${fem ? "portadora" : "portador"} do RG nº. ${rg}, `;
   return `${nac}, ${civil}, ${prof}, ${rgTxt}${fem ? "inscrita" : "inscrito"} no CPF sob o nº. ${cpf}, ${fem ? "residente e domiciliada" : "residente e domiciliado"} na ${end}${cep}, na Cidade de ${cid} - ${uf}, telefone para contato ${f.telefone || BL}, e-mail ${f.email || BL}`;
 }

@@ -412,11 +412,19 @@ function TabParcerias({T,parceiros,setParceiros,contracts}){
 
 /* ── Gerador de documentos Word (contratos, procurações, declaração de hipossuficiência) ── */
 const CIVIS=["","solteiro","casado","divorciado","viúvo","separado","em união estável"];
+/* modelo inicial: contrato/procuração com advogado parceiro começa no modelo de parceria */
+function modeloPreSelecionado(modo,contrato){
+  if(modo==="hipo")return {id:"declaracao-hipossuficiencia",nome:"Declaração de hipossuficiência"};
+  if(!contrato?.parceiroId)return null;
+  if(modo==="contrato"){const h=contrato.tipoHonor==="exito"?"percentual":contrato.tipoHonor==="misto"?"misto":"fixo";return MODELOS_CONTRATO.find(m=>m.id===`contrato-parceria-${h}`)||null;}
+  if(modo==="procuracao")return MODELOS_PROCURACAO.find(m=>m.id==="procuracao-parceria")||null;
+  return null;
+}
 function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[],onParceiro,onClose}){
   const nomeIni=contrato?.cliente||"";
   const ex=(clientesExtra||[]).find(c=>c.nome.trim().toLowerCase()===nomeIni.trim().toLowerCase())||{};
   const hoje=new Date().toISOString().slice(0,10);
-  const [modelo,setModelo]=useState(modo==="hipo"?{id:"declaracao-hipossuficiencia",nome:"Declaração de hipossuficiência"}:null);
+  const [modelo,setModelo]=useState(()=>modeloPreSelecionado(modo,contrato));
   const [busy,setBusy]=useState(false);
   const [salvar,setSalvar]=useState(true);
   const ativos=parceiros.filter(p=>p.ativo!==false);
@@ -425,7 +433,7 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
     nome:nomeIni,sexo:ex.sexo||"",nacionalidade:ex.nacionalidade||"",estadoCivil:ex.estadoCivil||"",profissao:ex.profissao||"",
     rg:ex.rg||"",cpf:ex.cpf||"",endereco:ex.endereco||"",cep:ex.cep||"",cidade:ex.cidade||"Cascavel",uf:"PR",
     telefone:ex.telefone||contrato?.telefone||"",email:ex.email||"",data:hoje,
-    objeto:contrato?.objeto||"",perc:contrato?.percExito||"",valorTotal:contrato?.valorTotal||"",entrada:"",entradaData:"",nParcelas:contrato?.totalParcelas||1,valorParcela:"",primeiraData:"",pix:"45991141317",fixoExtraj:""});
+    objeto:contrato?.objeto||"",perc:contrato?.percExito||"",valorTotal:contrato?.valorTotal||"",entrada:contrato?.entradaValor||"",entradaData:contrato?.entradaData||"",nParcelas:contrato?.totalParcelas||1,valorParcela:contrato?.valorParcela||"",primeiraData:(contrato?.tipoPgto==="avista"?contrato?.dataAvista:contrato?.primeiraData)||"",pix:"45991141317",fixoExtraj:""});
   const u=k=>v=>setF(p=>({...p,[k]:v}));
   const tit=modo==="contrato"?"Gerar contrato (Word)":modo==="procuracao"?"Gerar procuração (Word)":"Declaração de hipossuficiência (Word)";
   const honor=modelo?.honor;
@@ -1342,7 +1350,7 @@ function fmtCPF(v){
   return d.replace(/(\d{3})(\d{3})(\d{3})(\d{1,2})/,"$1.$2.$3-$4");
 }
 
-function TabClientes({T,contracts,manual,costs,audiencias,clientesExtra,setClientesExtra,setContracts,setManual,setAudiencias,setContatos,contatos,marcarContato}){
+function TabClientes({T,pedidoEditCliente,onPedidoEditFeito,contracts,manual,costs,audiencias,clientesExtra,setClientesExtra,setContracts,setManual,setAudiencias,setContatos,contatos,marcarContato}){
   const [busca,setBusca]=useState("");
   const [modalCliente,setModalCliente]=useState(null);
   const [showForm,setShowForm]=useState(false);
@@ -1399,6 +1407,13 @@ function TabClientes({T,contracts,manual,costs,audiencias,clientesExtra,setClien
   const totalRecebido=clientes.reduce((s,c)=>s+c.valorRecebido,0);
 
   function openNew(){setEditId(null);setFormCl(EMPTY_CLIENTE());setShowForm(true);}
+  // vindo da ficha do cliente ("Editar cadastro"): abre o formulário desse cliente
+  useEffect(()=>{
+    if(!pedidoEditCliente)return;
+    const cl=clientes.find(c=>(c.nome||"").trim().toLowerCase()===pedidoEditCliente.trim().toLowerCase());
+    if(cl)openEdit(cl);else notify("Cadastro de cliente não encontrado.");
+    onPedidoEditFeito&&onPedidoEditFeito();
+  },[pedidoEditCliente]);
   function openEdit(cl){
     const raw=(clientesExtra||[]).find(c=>c.id===cl.idExtra)||{};
     setEditId(cl.idExtra||cl.nome);
@@ -2280,7 +2295,7 @@ function BuscaGlobal({T,contracts,manual,clientesExtra,audiencias,tabs,setTab,on
 }
 
 /* ═══ FICHA DO CLIENTE ═══ */
-function FichaCliente({T,nome,contracts,manual,clientesExtra,audiencias,contatos,marcarContato,setTab,onClose}){
+function FichaCliente({T,nome,contracts,manual,clientesExtra,audiencias,contatos,marcarContato,setTab,setPedidoEditCliente,onClose}){
   const key=nome.trim().toLowerCase();
   const igual=n=>(n||"").trim().toLowerCase()===key;
   const ctts=contracts.filter(c=>igual(c.cliente));
@@ -2301,7 +2316,7 @@ function FichaCliente({T,nome,contracts,manual,clientesExtra,audiencias,contatos
     <Modal T={T} title={nome} sub={[tel,extra.email].filter(Boolean).join(" · ")||"Ficha do cliente"} onClose={onClose} width={860}
       footer={<>
         {wa&&<Btn T={T} variant="ghost" onClick={()=>window.open(wa,"_blank")}><MessageCircle size={14}/> WhatsApp</Btn>}
-        <Btn T={T} variant="ghost" onClick={()=>{onClose();setTab("clientes");}}><Pencil size={14}/> Editar cadastro</Btn>
+        <Btn T={T} variant="ghost" onClick={()=>{onClose();setPedidoEditCliente(nome);setTab("clientes");}}><Pencil size={14}/> Editar cadastro</Btn>
         <Btn T={T} variant="secondary" onClick={onClose}>Fechar</Btn></>}>
       <div style={{display:"grid",gridTemplateColumns:"repeat(3,1fr)",gap:10,marginBottom:18}}>
         {[["Honorários",fmt(total),T.accent],["Recebido",fmt(recebido),T.successText],["A receber",fmt(Math.max(total-recebido,0)),T.warnText]].map(([l,v,c])=>(
@@ -2504,6 +2519,7 @@ function App(){
   const [calOpen,setCalOpen] = useState(false);
   const [buscaOpen,setBuscaOpen] = useState(false);
   const [ficha,setFicha] = useState(null);
+  const [pedidoEditCliente,setPedidoEditCliente] = useState(null);
   const [ordem,setOrdem] = useState(()=>{try{return JSON.parse(localStorage.getItem("lex_ordem")||"[]");}catch{return [];}});
   const dragId = useRef(null);
   useEffect(()=>{try{localStorage.setItem("lex_ordem",JSON.stringify(ordem));}catch{}},[ordem]);
@@ -2732,7 +2748,7 @@ function App(){
           :tab==="contratos"    ?<TabContratos T={T} contracts={contracts} setContracts={setContracts} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} parceiros={parceiros}/>
           :tab==="pagamentos"   ?<TabPagamentos T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros}/>
           :tab==="custos"       ?<CostsTab T={T} contracts={contracts} manual={manual} costs={costs} setCosts={setCosts}/>
-          :tab==="clientes"     ?<TabClientes T={T} contracts={contracts} manual={manual} costs={costs} audiencias={audiencias} setTab={setTab} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} setContracts={setContracts} setManual={setManual} setAudiencias={setAudiencias} setContatos={setContatos} contatos={contatos} marcarContato={marcarContato}/>
+          :tab==="clientes"     ?<TabClientes T={T} pedidoEditCliente={pedidoEditCliente} onPedidoEditFeito={()=>setPedidoEditCliente(null)} contracts={contracts} manual={manual} costs={costs} audiencias={audiencias} setTab={setTab} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} setContracts={setContracts} setManual={setManual} setAudiencias={setAudiencias} setContatos={setContatos} contatos={contatos} marcarContato={marcarContato}/>
           :tab==="relatorio"    ?<TabRelatorio T={T} contracts={contracts} manual={manual} costs={costs}/>
           :tab==="configuracoes"?<TabConfig T={T} contracts={contracts} costs={costs} manual={manual} clientesExtra={clientesExtra} contatos={contatos} audiencias={audiencias} parceiros={parceiros} setParceiros={setParceiros} setAudiencias={setAudiencias} setContracts={setContracts} setCosts={setCosts} setManual={setManual} setClientesExtra={setClientesExtra} setContatos={setContatos}/>
           :<TabLinks T={T}/>
@@ -2747,7 +2763,7 @@ function App(){
           </button>))}
       </nav>
       {buscaOpen&&<BuscaGlobal T={T} contracts={contracts} manual={manual} clientesExtra={clientesExtra} audiencias={audiencias} tabs={[...TABS_MAIN,...TABS_SEC]} setTab={setTab} onClose={()=>setBuscaOpen(false)}/>}
-      {ficha&&<FichaCliente T={T} nome={ficha} contracts={contracts} manual={manual} clientesExtra={clientesExtra} audiencias={audiencias} contatos={contatos} marcarContato={marcarContato} setTab={setTab} onClose={()=>setFicha(null)}/>}
+      {ficha&&<FichaCliente T={T} nome={ficha} contracts={contracts} manual={manual} clientesExtra={clientesExtra} audiencias={audiencias} contatos={contatos} marcarContato={marcarContato} setTab={setTab} setPedidoEditCliente={setPedidoEditCliente} onClose={()=>setFicha(null)}/>}
       <DialogHost T={T}/>
     </div>
   );
