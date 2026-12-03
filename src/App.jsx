@@ -1527,9 +1527,9 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
 
       {/* form cadastro/edição */}
       {showForm&&(
-        <div style={{background:T.card,border:`1px solid ${T.border2}`,borderRadius:12,padding:18,marginBottom:16}}>
-          <div style={{fontSize:13,color:T.accent,fontWeight:600,marginBottom:14}}>{editId?"Editar Cliente":"+ Novo Cliente"}</div>
-          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:14}}>
+        <Modal T={T} title={editId?"Editar cliente":"Novo cliente"} sub="Cadastro do cliente" onClose={()=>setShowForm(false)} width={860}
+          footer={<><Btn T={T} variant="secondary" onClick={()=>setShowForm(false)}>Cancelar</Btn><Btn T={T} onClick={saveForm}>Salvar</Btn></>}>
+          <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
             <Fld T={T} label="Nome completo *" value={formCl.nome} onChange={v=>setFormCl(d=>({...d,nome:v}))}/>
             <Fld T={T} label="CPF" value={formCl.cpf} onChange={v=>setFormCl(d=>({...d,cpf:fmtCPF(v)}))} ph="000.000.000-00"/>
             <Fld T={T} label="Telefone / WhatsApp" value={formCl.telefone} onChange={v=>setFormCl(d=>({...d,telefone:fmtTel(v)}))} ph="(00) 00000-0000"/>
@@ -1565,11 +1565,7 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
               :<div/>}
             <div style={{gridColumn:"1/-1"}}><Fld T={T} label="Observações" value={formCl.observacoes} onChange={v=>setFormCl(d=>({...d,observacoes:v}))} type="textarea"/></div>
           </div>
-          <div style={{display:"flex",gap:8}}>
-            <Btn T={T} variant="secondary" onClick={()=>setShowForm(false)}>Cancelar</Btn>
-            <Btn T={T} onClick={saveForm}>Salvar</Btn>
-          </div>
-        </div>
+        </Modal>
       )}
 
       {/* stats */}
