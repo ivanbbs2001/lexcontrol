@@ -2250,7 +2250,7 @@ function BuscaGlobal({T,contracts,manual,clientesExtra,audiencias,tabs,setTab,on
   const [q,setQ]=useState("");
   const [idx,setIdx]=useState(0);
   const nomes=[...new Map([...contracts.map(c=>c.cliente),...manual.map(p=>p.cliente),...(clientesExtra||[]).map(c=>c.nome)]
-    .filter(n=>n&&n.trim()).map(n=>[n.trim().toLowerCase(),n.trim()])).values()];
+    .filter(n=>n&&n.trim()).map(n=>[n.trim().toLowerCase(),n.trim()])).values()].sort((a,b)=>a.localeCompare(b,"pt-BR"));
   const t=semAcento(q.trim());
   const itens=[];
   if(t){
