@@ -99,7 +99,7 @@ const waLink=phone=>{const d=phone.replace(/\D/g,"");const num=d.length===11||d.
 const ADV_PRINCIPAL = "Juliana";
 const LOGO_SRC=import.meta.env.BASE_URL+"logo.png";
 
-const newC=()=>({id:null,nomeArquivo:"",advogado:ADV_PRINCIPAL,cliente:"",telefone:"",cpf:"",email:"",tipoProcesso:"",parceiroPct:"",tipoPgto:"",entradaValor:"",entradaData:"",primeiraData:"",dataAvista:"",numeroProcesso:"",areaAtuacao:"Cível",valorTotal:"",formaPagamento:"",totalParcelas:1,valorParcela:"",tipoHonor:"fixo",percExito:"",valorCausa:"",dataSentenca:"",valorExito:"",objeto:"",prazos:"",observacoes:"",status:"pendente",dataUpload:new Date().toLocaleDateString("pt-BR"),schedule:[]});
+const newC=()=>({id:null,nomeArquivo:"",advogado:ADV_PRINCIPAL,cliente:"",telefone:"",cpf:"",email:"",tipoProcesso:"",parceiroPct:"",tipoPgto:"",entradaValor:"",entradaData:"",primeiraData:"",dataAvista:"",numeroProcesso:"",areaAtuacao:"Cível",valorTotal:"",formaPagamento:"",totalParcelas:1,valorParcela:"",tipoHonor:"fixo",percExito:"",valorCausa:"",dataSentenca:"",valorExito:"",objeto:"",pagamentoFuturo:false,prazos:"",observacoes:"",status:"pendente",dataUpload:new Date().toLocaleDateString("pt-BR"),schedule:[]});
 const newP=()=>({id:null,cliente:"",advogado:ADV_PRINCIPAL,coAdvogado:"",percCoAdv:"",telefone:"",numeroProcesso:"",areaAtuacao:"Cível",descricao:"",valor:"",mes:new Date().getMonth()+1,ano:new Date().getFullYear(),formaPagamento:"PIX",pago:false,dataLancamento:new Date().toLocaleDateString("pt-BR")});
 
 /* ═══════════════════════════════════════════════════════
@@ -154,8 +154,9 @@ const PhoneLink=({phone})=>{
 const PIX_COBRANCA="45-99114-1317";
 const parcelaVenceEm=s=>new Date(Number(s.ano),Number(s.mes)-1,Number(s.dia)||new Date(Number(s.ano),Number(s.mes),0).getDate());
 const isAtrasada=s=>!s.pago&&!!s.ano&&!!s.mes&&parcelaVenceEm(s)<new Date(new Date().setHours(0,0,0,0));
-const valorAtrasado=c=>(c.schedule||[]).filter(isAtrasada).reduce((a,s)=>a+fmtN(s.valor),0);
+const valorAtrasado=c=>c.pagamentoFuturo?0:(c.schedule||[]).filter(isAtrasada).reduce((a,s)=>a+fmtN(s.valor),0);
 function mensagemCobranca(c){
+  if(c.pagamentoFuturo)return null;
   const sched=c.schedule||[];
   const atr=sched.filter(isAtrasada);
   if(!atr.length)return null;
@@ -301,6 +302,10 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
             ))}
           </div>
         </div>
+        <label style={{gridColumn:"1/-1",display:"flex",alignItems:"center",gap:8,fontSize:12,color:T.text,cursor:"pointer"}}>
+          <input type="checkbox" checked={!!data.pagamentoFuturo} onChange={e=>set(d=>({...d,pagamentoFuturo:e.target.checked}))}/>
+          Pagamento futuro — as parcelas serão definidas depois (não entra em atraso nem na cobrança)
+        </label>
         {(data.tipoHonor==="exito"||data.tipoHonor==="misto")&&<Fld T={T} label="% sobre o valor da causa (êxito)" value={data.percExito||""} onChange={v=>set(d=>({...d,percExito:v}))} ph="30"/>}
         {data.tipoHonor==="exito"&&<div style={{gridColumn:"1/-1",fontSize:11,color:T.muted,marginTop:-4}}>O valor da causa e a data da sentença são lançados na ficha do contrato, quando a sentença sair.</div>}
         {data.tipoHonor!=="exito"&&<Fld T={T} label={data.tipoHonor==="misto"?"Valor fixo (R$)":"Valor Total (R$)"} value={data.valorTotal} onChange={v=>set(d=>({...d,valorTotal:v}))}/>}
@@ -659,6 +664,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
                   <td style={{padding:"10px 12px",color:T.accent,fontWeight:700}}>
                     {c.tipoHonor==="exito"&&!c.valorExito?<span style={{color:T.muted,fontWeight:500}}>a apurar</span>:fmt(totalContrato(c))}
                     {(()=>{const pv=proximaVincenda(c);return pv&&<div style={{fontSize:11,fontWeight:500,color:T.warnText||T.muted,marginTop:2,whiteSpace:"nowrap"}}>Próx. parcela: {fmt(pv.valor)} · {MFS[pv.mes-1]}/{pv.ano}</div>;})()}
+                    {c.pagamentoFuturo&&<div style={{fontSize:11,color:T.muted,marginTop:3}}>pagamento futuro</div>}
                     {valorAtrasado(c)>0&&<div style={{marginTop:4}}>
                       <div style={{fontSize:11,color:"#dc2626",fontWeight:700,whiteSpace:"nowrap"}}>Em atraso: {fmt(valorAtrasado(c))}</div>
                       <button type="button" className="bhov" title="Cobrar pelo WhatsApp" onClick={()=>setCobr(mensagemCobranca(c))} style={{marginTop:3,background:"#25d36622",color:"#25d366",border:"1px solid #25d36655",borderRadius:6,padding:"2px 7px",fontSize:10,cursor:"pointer",fontWeight:600,whiteSpace:"nowrap"}}><MessageCircle size={11} style={{verticalAlign:"-1px"}}/> cobrar no WhatsApp</button>
@@ -698,7 +704,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
                 <Btn T={T} variant="ghost" onClick={lancarExito}>{modal.valorExito?"Atualizar na sentença":"Lançar na sentença"}</Btn>
               </div>
             </div>}
-            {(modal.schedule||[]).length>0&&<div><div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Parcelas do honorário</div><TabelaHonorarios T={T} data={modal} onCobrar={()=>cobrar()} onToggle={sid=>{const next=(modal.schedule||[]).map(x=>x.id===sid?{...x,pago:!x.pago}:x);setContracts(p=>p.map(c=>c.id===modal.id?{...c,schedule:next}:c));setModal(m=>({...m,schedule:next}));}}/></div>}
+            {(modal.schedule||[]).length>0&&<div><div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Parcelas do honorário</div><TabelaHonorarios T={T} data={modal} onCobrar={modal.pagamentoFuturo?null:()=>cobrar()} onToggle={sid=>{const next=(modal.schedule||[]).map(x=>x.id===sid?{...x,pago:!x.pago}:x);setContracts(p=>p.map(c=>c.id===modal.id?{...c,schedule:next}:c));setModal(m=>({...m,schedule:next}));}}/></div>}
           </div>}
         </Modal>
       )}
