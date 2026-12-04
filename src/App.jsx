@@ -549,7 +549,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
   const [gerador,setGerador]=useState(null); // {modo,contrato}
   const [loading,setLoading]=useState(false);const [loadMsg,setLoadMsg]=useState("");const [error,setError]=useState("");
   const [drag,setDrag]=useState(false);const [modal,setModal]=useState(null);const [editMode,setEditMode]=useState(false);const [cobr,setCobr]=useState(null);
-  const [editData,setEditData]=useState({});const [nA,sA]=useState({nome:"",pct:""});const [sent,setSent]=useState({causa:"",data:""});
+  const [editData,setEditData]=useState({});const [nA,sA]=useState({nome:"",pct:""});const [sent,setSent]=useState({causa:"",data:""});const [ordC,setOrdC]=useState({k:"cliente",dir:1});
   const [nS,sS]=useState({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});
   const [showNew,setShowNew]=useState(false);const [nd,setNd]=useState(newC());
   const [nA2,sA2]=useState({nome:"",pct:""});const [nS2,sS2]=useState({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});
@@ -565,7 +565,12 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
     if(fl.adv&&c.advogado!==fl.adv)return false;
     if(fl.de||fl.ate){const d=isoUpload(c);if(!d)return false;if(fl.de&&d<fl.de)return false;if(fl.ate&&d>fl.ate)return false;}
     return true;
-  }).sort((a,b)=>(a.cliente||"").trim().localeCompare((b.cliente||"").trim(),"pt-BR"));
+  }).sort((a,b)=>{
+    const chave={cliente:c=>(c.cliente||"").trim(),status:c=>STATUS_CFG[c.status]?.label||c.status||"",data:c=>isoUpload(c)};
+    let r=String(chave[ordC.k](a)).localeCompare(String(chave[ordC.k](b)),"pt-BR",{numeric:true});
+    if(r===0)r=(a.cliente||"").localeCompare(b.cliente||"","pt-BR");
+    return r*ordC.dir;
+  });
   const filtrando=Object.values(fl).some(Boolean);
 
   async function processFile(file){
@@ -654,7 +659,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
         ?<div style={{textAlign:"center",color:T.muted,padding:"40px 0",fontSize:13}}>Nenhum contrato com esses filtros.</div>
         :<div style={{overflowX:"auto",borderRadius:10,border:`1px solid ${T.border}`}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
-            <thead><tr style={{background:T.card2}}>{["Área","Cliente / Contato","Processo","Valor","Status","Data",""].map(h=><th key={h} style={{padding:"9px 12px",textAlign:"left",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",borderBottom:`1px solid ${T.border}`,fontWeight:500,whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
+            <thead><tr style={{background:T.card2}}>{[["Área",null],["Cliente / Contato","cliente"],["Processo",null],["Valor",null],["Status","status"],["Data","data"],["",null]].map(([h,k])=><th key={h||"acoes"} onClick={k?()=>setOrdC(o=>({k,dir:o.k===k?-o.dir:1})):undefined} title={k?"Clique para ordenar":undefined} style={{padding:"9px 12px",textAlign:"left",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",borderBottom:`1px solid ${T.border}`,fontWeight:500,whiteSpace:"nowrap",cursor:k?"pointer":"default",userSelect:"none"}}>{h}{k&&ordC.k===k&&<span style={{marginLeft:4,color:T.accent}}>{ordC.dir>0?"▲":"▼"}</span>}</th>)}</tr></thead>
             <tbody>
               {visiveis.map((c,i)=>{const st=STATUS_CFG[c.status]||STATUS_CFG.pendente;return(
                 <tr key={c.id} className="row-hover" style={{background:i%2===0?T.card:T.stripe,borderBottom:`1px solid ${T.border}`}}>
