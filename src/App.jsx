@@ -565,7 +565,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
     if(fl.adv&&c.advogado!==fl.adv)return false;
     if(fl.de||fl.ate){const d=isoUpload(c);if(!d)return false;if(fl.de&&d<fl.de)return false;if(fl.ate&&d>fl.ate)return false;}
     return true;
-  });
+  }).sort((a,b)=>(a.cliente||"").trim().localeCompare((b.cliente||"").trim(),"pt-BR"));
   const filtrando=Object.values(fl).some(Boolean);
 
   async function processFile(file){
