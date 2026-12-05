@@ -81,6 +81,8 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
 .topbar{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:16px;padding:12px 28px;}
 .sync-pill{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;font-size:12px;font-weight:500;}
 .content{padding:24px 28px 40px;width:100%;max-width:1400px;margin:0 auto;}
+/* tabelas: rolagem interna limitada à altura da tela, para a barra horizontal ficar visível mesmo com a janela pequena */
+.tbl-wrap{overflow:auto;max-height:70vh;}
 .bottomnav{display:none;}
 @media (max-width:900px){
   .sidebar{display:none;}
@@ -88,6 +90,7 @@ button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-off
   .clock{display:none;}
   .sync-pill span{display:none;}
   .content{padding:16px 14px 90px;}
+  .tbl-wrap{max-height:none;}
   .bottomnav{display:flex;position:fixed;bottom:0;left:0;right:0;z-index:60;overflow-x:auto;padding:6px 4px calc(6px + env(safe-area-inset-bottom));}
   .bn-item{flex:1 0 64px;display:flex;flex-direction:column;align-items:center;gap:3px;background:none;border:none;font:500 10px var(--font-ui);padding:4px 2px;cursor:pointer;}
   .bn-item.active{font-weight:700;}

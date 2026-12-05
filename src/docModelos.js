@@ -67,19 +67,36 @@ export function fixoTexto(f) {
 
 /* ── qualificação do cliente ── */
 const flex = (w, fem) => !w ? "" : fem ? w.replace(/o$/i, "a").replace(/or$/i, "ora") : w;
-export function dadosCliente(f) {
-  const fem = f.sexo === "F";
-  const nac = f.nacionalidade || (fem ? "brasileira" : "brasileiro");
-  const civil = flex(f.estadoCivil, fem) || BL;
-  const prof = f.profissao || BL;
-  const rg = f.rg || BL, cpf = f.cpf || BL;
-  const end = f.endereco || BL;
+function enderecoPartes(f) {
+  const endBase = f.endereco || BL;
+  // número do cadastro (campo próprio); não duplica se já estiver digitado no endereço
+  const num = String(f.numero || "").trim();
+  const end = num && !endBase.includes(num) ? `${endBase}, nº. ${num}` : endBase;
   const cep = f.cep ? `, CEP ${f.cep}` : `, CEP ${BL}`;
   // cidade pode vir do cadastro já com a UF ("Cascavel / PR"): separa para não repetir a sigla
   const cidRaw = (f.cidade || "").trim();
   const mUf = cidRaw.match(/^(.*?)\s*[\/\-]\s*([A-Za-z]{2})$/);
   const cid = mUf ? mUf[1].trim() : (cidRaw || BL);
   const uf = mUf ? mUf[2].toUpperCase() : (f.uf || "PR");
+  return { end, cep, cid, uf };
+}
+
+export function dadosCliente(f) {
+  const { end, cep, cid, uf } = enderecoPartes(f);
+  if (f.tipoPessoa === "pj") {
+    // pessoa jurídica: a empresa é qualificada pelo CNPJ e comparece pelo representante legal
+    const repFem = f.sexo === "F";
+    const repNac = f.nacionalidade || (repFem ? "brasileira" : "brasileiro");
+    const repCivil = flex(f.estadoCivil, repFem) || BL;
+    const repProf = f.profissao || BL;
+    const repRg = f.rg === "inexistente" ? "" : `${repFem ? "portadora" : "portador"} do RG nº. ${f.rg || BL}, `;
+    return `pessoa jurídica de direito privado, inscrita no CNPJ sob o nº. ${f.cnpj || BL}, com sede na ${end}${cep}, na Cidade de ${cid} - ${uf}, telefone para contato ${f.telefone || BL}, e-mail ${f.email || BL}, neste ato representada por ${f.repNome || BL}, ${repNac}, ${repCivil}, ${repProf}, ${repRg}${repFem ? "inscrita" : "inscrito"} no CPF sob o nº. ${f.cpf || BL}, na qualidade de representante legal`;
+  }
+  const fem = f.sexo === "F";
+  const nac = f.nacionalidade || (fem ? "brasileira" : "brasileiro");
+  const civil = flex(f.estadoCivil, fem) || BL;
+  const prof = f.profissao || BL;
+  const rg = f.rg || BL, cpf = f.cpf || BL;
   const rgTxt = f.rg === "inexistente" ? "" : `${fem ? "portadora" : "portador"} do RG nº. ${rg}, `;
   return `${nac}, ${civil}, ${prof}, ${rgTxt}${fem ? "inscrita" : "inscrito"} no CPF sob o nº. ${cpf}, ${fem ? "residente e domiciliada" : "residente e domiciliado"} na ${end}${cep}, na Cidade de ${cid} - ${uf}, telefone para contato ${f.telefone || BL}, e-mail ${f.email || BL}`;
 }

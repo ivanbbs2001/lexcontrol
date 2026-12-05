@@ -190,7 +190,7 @@ function TabelaHonorarios({T,data,onToggle,onRemove,onCobrar}){
   const tot=sched.reduce((a,x)=>a+fmtN(x.valor),0);
   const cell={padding:"7px 10px",borderBottom:`1px solid ${T.border}`,textAlign:"center",whiteSpace:"nowrap"};
   return(
-    <div style={{overflowX:"auto",border:`1px solid ${T.border}`,borderRadius:8,marginBottom:10}}>
+    <div className="tbl-wrap" style={{border:`1px solid ${T.border}`,borderRadius:8,marginBottom:10}}>
       <table style={{width:"100%",borderCollapse:"collapse",fontSize:12,minWidth:520}}>
         <thead><tr>{["Nome parcela","Total da parcela","Valor Juliana","Valor parceiro","Status de pagamento"].map(h=><th key={h} style={{textAlign:h==="Nome parcela"?"left":"center",padding:"7px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.06em",borderBottom:`1px solid ${T.border2}`,background:T.card2,whiteSpace:"nowrap"}}>{h}</th>)}{onRemove&&<th style={{background:T.card2,borderBottom:`1px solid ${T.border2}`}}></th>}</tr></thead>
         <tbody>
@@ -436,7 +436,7 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
   const ativos=parceiros.filter(p=>p.ativo!==false);
   const [parcId,setParcId]=useState(contrato?.parceiroId||ativos[0]?.id||"");
   const [f,setF]=useState({
-    nome:nomeIni,sexo:ex.sexo||"",nacionalidade:ex.nacionalidade||"",estadoCivil:ex.estadoCivil||"",profissao:ex.profissao||"",
+    nome:nomeIni,tipoPessoa:ex.tipoPessoa||"pf",cnpj:ex.cnpj||"",repNome:ex.repNome||"",numero:ex.numero||"",sexo:ex.sexo||"",nacionalidade:ex.nacionalidade||"",estadoCivil:ex.estadoCivil||"",profissao:ex.profissao||"",
     rg:ex.rg||"",cpf:ex.cpf||"",endereco:ex.endereco||"",cep:ex.cep||"",cidade:ex.cidade||"Cascavel",uf:"PR",
     telefone:ex.telefone||contrato?.telefone||"",email:ex.email||"",data:hoje,
     objeto:contrato?.objeto||"",perc:contrato?.percExito||"",valorTotal:contrato?.valorTotal||"",entrada:contrato?.entradaValor||"",entradaData:contrato?.entradaData||"",nParcelas:contrato?.totalParcelas||1,valorParcela:contrato?.valorParcela||"",primeiraData:(contrato?.tipoPgto==="avista"?contrato?.dataAvista:contrato?.primeiraData)||"",pix:"45991141317",fixoExtraj:""});
@@ -444,7 +444,8 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
   const tit=modo==="contrato"?"Gerar contrato (Word)":modo==="procuracao"?"Gerar procuração (Word)":"Declaração de hipossuficiência (Word)";
   const honor=modelo?.honor;
   const temCad=!!ex.nome;
-  const faltas=[!ex.sexo&&"sexo",!ex.estadoCivil&&"estado civil",!ex.profissao&&"profissão",!ex.rg&&"RG (ou marcar “inexistente”)",!ex.cpf&&"CPF",!ex.endereco&&"endereço",!ex.cep&&"CEP",!ex.cidade&&"cidade"].filter(Boolean);
+  const pjEx=ex.tipoPessoa==="pj";
+  const faltas=[!ex.sexo&&(pjEx?"sexo do representante":"sexo"),!ex.estadoCivil&&(pjEx?"estado civil do representante":"estado civil"),!ex.profissao&&(pjEx?"profissão do representante":"profissão"),!ex.rg&&(pjEx?"RG do representante (ou marcar “inexistente”)":"RG (ou marcar “inexistente”)"),!ex.cpf&&(pjEx?"CPF do representante":"CPF"),pjEx&&!ex.cnpj&&"CNPJ",pjEx&&!ex.repNome&&"nome do representante legal",!ex.endereco&&"endereço",!ex.cep&&"CEP",!ex.cidade&&"cidade"].filter(Boolean);
   const escolhas=modo==="contrato"?MODELOS_CONTRATO:modo==="procuracao"?MODELOS_PROCURACAO:[];
   async function gerar(){
     if(!f.nome.trim()){notify("Informe o nome do cliente.");return;}
@@ -454,7 +455,7 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
       await baixarModelo(modelo,{...f,parceiro:parceiros.find(p=>p.id===parcId)||null});
       if(modelo.grupo==="Parceria"&&parcId&&onParceiro)onParceiro(parcId);
       if(salvar){
-        const dados={nome:f.nome.trim(),sexo:f.sexo,nacionalidade:f.nacionalidade,estadoCivil:f.estadoCivil,profissao:f.profissao,rg:f.rg,cpf:f.cpf,endereco:f.endereco,cep:f.cep,cidade:f.cidade,telefone:f.telefone,email:f.email};
+        const dados={nome:f.nome.trim(),tipoPessoa:f.tipoPessoa,cnpj:f.cnpj,repNome:f.repNome,sexo:f.sexo,nacionalidade:f.nacionalidade,estadoCivil:f.estadoCivil,profissao:f.profissao,rg:f.rg,cpf:f.cpf,endereco:f.endereco,numero:f.numero,cep:f.cep,cidade:f.cidade,telefone:f.telefone,email:f.email};
         setClientesExtra(p=>{
           const i=p.findIndex(c=>c.nome.trim().toLowerCase()===dados.nome.toLowerCase());
           const limpo=Object.fromEntries(Object.entries(dados).filter(([,v])=>v!==""&&v!=null));
@@ -488,20 +489,23 @@ function GeradorDoc({T,modo,contrato,clientesExtra,setClientesExtra,parceiros=[]
         <div style={{background:T.card2,border:`1px solid ${T.border}`,borderRadius:10,padding:"12px 14px",fontSize:12,color:T.text,lineHeight:1.7}}>
           <b>{f.nome}</b> · {f.sexo==="F"?"feminino":"masculino"}{f.estadoCivil?` · ${f.estadoCivil}`:""}{f.profissao?` · ${f.profissao}`:""}<br/>
           CPF {f.cpf||"—"} · RG {f.rg==="inexistente"?"inexistente":(f.rg||"—")}<br/>
-          {[f.endereco,f.cep&&`CEP ${f.cep}`,f.cidade,f.uf].filter(Boolean).join(" · ")||"Endereço não cadastrado"}<br/>
+          {[f.endereco&&(f.numero?`${f.endereco}, nº ${f.numero}`:f.endereco),f.cep&&`CEP ${f.cep}`,f.cidade,f.uf].filter(Boolean).join(" · ")||"Endereço não cadastrado"}<br/>
           {f.telefone||"sem telefone"} · {f.email||"sem e-mail"}
         </div>
         {faltas.length>0&&<div style={{fontSize:11,color:T.warnText||T.muted,marginTop:8}}>Cadastro incompleto: faltam {faltas.join(", ")}. Complete em Clientes para o documento sair correto.</div>}
       </>:<>
         <div style={{fontSize:11,color:T.warnText||T.muted,marginBottom:8}}>Cliente sem cadastro. Preencha abaixo (ou cadastre em Clientes antes).</div>
         <div style={grid}>
-          <Fld T={T} label="Nome completo" value={f.nome} onChange={u("nome")}/>
+          <Fld T={T} label={f.tipoPessoa==="pj"?"Razão social":"Nome completo"} value={f.nome} onChange={u("nome")}/>
+          {f.tipoPessoa==="pj"&&<Fld T={T} label="CNPJ" value={f.cnpj} onChange={v=>u("cnpj")(fmtCNPJ(v))} ph="00.000.000/0000-00"/>}
+          {f.tipoPessoa==="pj"&&<Fld T={T} label="Nome do representante legal" value={f.repNome} onChange={u("repNome")}/>}
           <Fld T={T} label="Sexo (flexiona o texto)" value={f.sexo} onChange={u("sexo")} options={[{v:"",l:"— escolher —"},{v:"M",l:"Masculino"},{v:"F",l:"Feminino"}]}/>
           <Fld T={T} label="Estado civil" value={f.estadoCivil} onChange={u("estadoCivil")} options={CIVIS.map(c=>({v:c,l:c||"—"}))}/>
           <Fld T={T} label="Profissão" value={f.profissao} onChange={u("profissao")}/>
           <Fld T={T} label="RG (com órgão, ou “inexistente”)" value={f.rg} onChange={u("rg")} ph="9.999.999-9 SESP/PR"/>
-          <Fld T={T} label="CPF" value={f.cpf} onChange={u("cpf")}/>
-          <Fld T={T} label="Endereço (rua, nº, bairro)" value={f.endereco} onChange={u("endereco")} ph="Rua Exemplo, nº. 10, Bairro Centro"/>
+          <Fld T={T} label={f.tipoPessoa==="pj"?"CPF do representante":"CPF"} value={f.cpf} onChange={u("cpf")}/>
+          <Fld T={T} label="Endereço (rua e bairro)" value={f.endereco} onChange={u("endereco")} ph="Rua Exemplo, Bairro Centro"/>
+          <Fld T={T} label="Número" value={f.numero} onChange={u("numero")} ph="10"/>
           <Fld T={T} label="CEP" value={f.cep} onChange={u("cep")}/>
           <Fld T={T} label="Cidade" value={f.cidade} onChange={u("cidade")}/>
           <Fld T={T} label="UF" value={f.uf} onChange={u("uf")}/>
@@ -658,7 +662,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
         ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0",fontSize:13}}>Nenhum contrato. Envie ou cadastre manualmente.</div>
         :visiveis.length===0
         ?<div style={{textAlign:"center",color:T.muted,padding:"40px 0",fontSize:13}}>Nenhum contrato com esses filtros.</div>
-        :<div style={{overflowX:"auto",borderRadius:10,border:`1px solid ${T.border}`}}>
+        :<div className="tbl-wrap" style={{borderRadius:10,border:`1px solid ${T.border}`}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
             <thead><tr style={{background:T.card2}}>{[["Área",null],["Cliente / Contato","cliente"],["Processo",null],["Valor",null],["Status","status"],["Data","data"],["",null]].map(([h,k])=><th key={h||"acoes"} onClick={k?()=>setOrdC(o=>({k,dir:o.k===k?-o.dir:1})):undefined} title={k?"Clique para ordenar":undefined} style={{padding:"9px 12px",textAlign:"left",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",borderBottom:`1px solid ${T.border}`,fontWeight:500,whiteSpace:"nowrap",cursor:k?"pointer":"default",userSelect:"none"}}>{h}{k&&ordC.k===k&&<span style={{marginLeft:4,color:T.accent}}>{ordC.dir>0?"▲":"▼"}</span>}</th>)}</tr></thead>
             <tbody>
@@ -795,7 +799,7 @@ function PlanilhaPag({T,contracts,setContracts,manual,setManual,parceiros,mes,se
   const th={textAlign:"left",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",padding:"8px 10px",borderBottom:`1px solid ${T.border2}`,whiteSpace:"nowrap"};
   const td={padding:"8px 10px",fontSize:13,color:T.text,borderBottom:`1px solid ${T.border}`,verticalAlign:"middle"};
   const Tabela=({list,atraso})=>(
-    <div style={{overflowX:"auto",background:T.card,border:`1px solid ${T.border}`,borderRadius:12}}>
+    <div className="tbl-wrap" style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:12}}>
       <table style={{width:"100%",borderCollapse:"collapse",minWidth:640}}>
         <thead><tr><th style={th}>Vencimento</th><th style={th}>Cliente</th><th style={th}>Parceria</th><th style={{...th,textAlign:"right"}}>Valor da parcela</th><th style={{...th,textAlign:"right"}}>Juliana</th><th style={th}>Data do pagamento</th><th style={th}></th></tr></thead>
         <tbody>
@@ -1177,7 +1181,7 @@ function CostsTab({T,contracts,manual,costs,setCosts}){
 
       {monthly.length===0
         ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0"}}><Building2 size={38} strokeWidth={1.4} style={{margin:"0 auto 12px",display:"block"}}/>Nenhum custo em {MFL[mes-1]} de {ano}.</div>
-        :<div style={{overflowX:"auto",borderRadius:10,border:`1px solid ${T.border}`}}>
+        :<div className="tbl-wrap" style={{borderRadius:10,border:`1px solid ${T.border}`}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
             <thead><tr style={{background:T.card2}}>{["","Descrição","Categoria","Valor","Pagamento","Status",""].map(h=><th key={h} style={{padding:"9px 12px",textAlign:"left",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",borderBottom:`1px solid ${T.border}`,fontWeight:500}}>{h}</th>)}</tr></thead>
             <tbody>
@@ -1312,7 +1316,7 @@ function TabRelatorio({T,contracts,manual,costs}){
 
       {/* monthly breakdown table */}
       {meses.length>0&&(
-        <div style={{overflowX:"auto",borderRadius:10,border:`1px solid ${T.border}`,marginTop:16}}>
+        <div className="tbl-wrap" style={{borderRadius:10,border:`1px solid ${T.border}`,marginTop:16}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
             <thead><tr style={{background:T.card2}}>{["Mês","Entradas","Saídas","Saldo"].map(h=><th key={h} style={{padding:"9px 14px",textAlign:"left",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",borderBottom:`1px solid ${T.border}`,fontWeight:500}}>{h}</th>)}</tr></thead>
             <tbody>
@@ -1341,7 +1345,7 @@ function TabRelatorio({T,contracts,manual,costs}){
    TAB CLIENTES — lista com edição e exclusão
 ═══════════════════════════════════════════════════════ */
 const ORIGENS=["Indicação de advogado","Indicação de cliente","Indicação de amigo/familiar","Instagram","Facebook","WhatsApp","Google / Site","Anúncio pago","Parceria / convênio","OAB / Assistência judiciária","Cliente antigo (retorno)","Outro"];
-const EMPTY_CLIENTE = ()=>({id:genId(),nome:"",cpf:"",telefone:"",email:"",cep:"",endereco:"",numero:"",cidade:"",origem:"",indicadoPor:"",observacoes:"",sexo:"",estadoCivil:"",profissao:"",nacionalidade:"",rg:""});
+const EMPTY_CLIENTE = ()=>({id:genId(),nome:"",cpf:"",telefone:"",email:"",cep:"",endereco:"",numero:"",cidade:"",origem:"",indicadoPor:"",observacoes:"",sexo:"",estadoCivil:"",profissao:"",nacionalidade:"",rg:"",tipoPessoa:"pf",cnpj:"",repNome:""});
 
 const fmtCEP=v=>{const d=String(v||"").replace(/\D/g,"").slice(0,8);return d.length>5?d.slice(0,5)+"-"+d.slice(5):d;};
 const enderecoLinha=x=>[x?.endereco,x?.numero].filter(v=>v&&String(v).trim()).join(", ");
@@ -1353,6 +1357,10 @@ async function buscarCEP(cep){
   const j=await r.json();
   if(j.erro)return false;
   return{endereco:[j.logradouro,j.bairro].filter(Boolean).join(", "),cidade:`${j.localidade||""}${j.uf?" / "+j.uf:""}`};
+}
+function fmtCNPJ(v){
+  const d=String(v||"").replace(/\D/g,"").slice(0,14);
+  return d.replace(/^(\d{2})(\d)/,"$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/,"$1.$2.$3").replace(/\.(\d{3})(\d)/,".$1/$2").replace(/(\d{4})(\d)/,"$1-$2");
 }
 function fmtCPF(v){
   const d=v.replace(/\D/g,"").slice(0,11);
@@ -1410,7 +1418,7 @@ function TabClientes({T,pedidoEditCliente,onPedidoEditFeito,contracts,manual,cos
   const clientes=[...allKeys].map(k=>{
     const fromData=clientMap[k]||{nome:(clientesExtra||[]).find(c=>c.nome.trim().toLowerCase()===k)?.nome||k,processos:[],valorTotal:0,valorRecebido:0,areas:new Set(),status:{}};
     const extra=(clientesExtra||[]).find(c=>c.nome.trim().toLowerCase()===k)||{};
-    return{...fromData,telefone:extra.telefone||fromData.telefone||"",cpf:extra.cpf||"",email:extra.email||"",cep:extra.cep||"",numero:extra.numero||"",endereco:extra.endereco||"",cidade:extra.cidade||"",origem:extra.origem||"",indicadoPor:extra.indicadoPor||"",observacoes:extra.observacoes||"",idExtra:extra.id||null};
+    return{...fromData,telefone:extra.telefone||fromData.telefone||"",cpf:extra.cpf||"",email:extra.email||"",cep:extra.cep||"",numero:extra.numero||"",endereco:extra.endereco||"",cidade:extra.cidade||"",origem:extra.origem||"",indicadoPor:extra.indicadoPor||"",observacoes:extra.observacoes||"",tipoPessoa:extra.tipoPessoa||"pf",cnpj:extra.cnpj||"",repNome:extra.repNome||"",idExtra:extra.id||null};
   }).filter(c=>!busca||c.nome.toLowerCase().includes(busca.toLowerCase()))
     .sort((a,b)=>a.nome.localeCompare(b.nome));
 
@@ -1429,7 +1437,7 @@ function TabClientes({T,pedidoEditCliente,onPedidoEditFeito,contracts,manual,cos
   function openEdit(cl){
     const raw=(clientesExtra||[]).find(c=>c.id===cl.idExtra)||{};
     setEditId(cl.idExtra||cl.nome);
-    setFormCl({id:cl.idExtra||genId(),nome:cl.nome,cpf:cl.cpf||"",telefone:cl.telefone||"",email:cl.email||"",cep:cl.cep||"",numero:cl.numero||"",endereco:cl.endereco||"",cidade:cl.cidade||"",origem:cl.origem||"",indicadoPor:cl.indicadoPor||"",observacoes:cl.observacoes||"",sexo:raw.sexo||"",estadoCivil:raw.estadoCivil||"",profissao:raw.profissao||"",nacionalidade:raw.nacionalidade||"",rg:raw.rg||""});
+    setFormCl({id:cl.idExtra||genId(),tipoPessoa:raw.tipoPessoa||"pf",cnpj:raw.cnpj||"",repNome:raw.repNome||"",nome:cl.nome,cpf:cl.cpf||"",telefone:cl.telefone||"",email:cl.email||"",cep:cl.cep||"",numero:cl.numero||"",endereco:cl.endereco||"",cidade:cl.cidade||"",origem:cl.origem||"",indicadoPor:cl.indicadoPor||"",observacoes:cl.observacoes||"",sexo:raw.sexo||"",estadoCivil:raw.estadoCivil||"",profissao:raw.profissao||"",nacionalidade:raw.nacionalidade||"",rg:raw.rg||""});
     setShowForm(true);
   }
   function saveForm(){
@@ -1542,10 +1550,20 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
         <Modal T={T} title={editId?"Editar cliente":"Novo cliente"} sub="Cadastro do cliente" onClose={()=>setShowForm(false)} width={860}
           footer={<><Btn T={T} variant="secondary" onClick={()=>setShowForm(false)}>Cancelar</Btn><Btn T={T} onClick={saveForm}>Salvar</Btn></>}>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
-            <Fld T={T} label="Nome completo *" value={formCl.nome} onChange={v=>setFormCl(d=>({...d,nome:v}))}/>
-            <Fld T={T} label="CPF" value={formCl.cpf} onChange={v=>setFormCl(d=>({...d,cpf:fmtCPF(v)}))} ph="000.000.000-00"/>
+            <div style={{gridColumn:"1/-1",display:"flex",gap:6}}>
+              {[["pf","Pessoa física"],["pj","Pessoa jurídica"]].map(([v,l])=>(
+                <button key={v} type="button" onClick={()=>setFormCl(d=>({...d,tipoPessoa:v}))} style={{flex:1,padding:"8px 10px",borderRadius:8,cursor:"pointer",fontFamily:"var(--font-ui)",fontSize:12,border:`1px solid ${(formCl.tipoPessoa||"pf")===v?T.accent:T.border2}`,background:(formCl.tipoPessoa||"pf")===v?T.accent+"22":T.inp,color:(formCl.tipoPessoa||"pf")===v?T.accent:T.muted}}>{l}</button>
+              ))}
+            </div>
+            <Fld T={T} label={formCl.tipoPessoa==="pj"?"Razão social *":"Nome completo *"} value={formCl.nome} onChange={v=>setFormCl(d=>({...d,nome:v}))}/>
+            {formCl.tipoPessoa==="pj"
+              ?<Fld T={T} label="CNPJ" value={formCl.cnpj||""} onChange={v=>setFormCl(d=>({...d,cnpj:fmtCNPJ(v)}))} ph="00.000.000/0000-00"/>
+              :<Fld T={T} label="CPF" value={formCl.cpf} onChange={v=>setFormCl(d=>({...d,cpf:fmtCPF(v)}))} ph="000.000.000-00"/>}
             <Fld T={T} label="Telefone / WhatsApp" value={formCl.telefone} onChange={v=>setFormCl(d=>({...d,telefone:fmtTel(v)}))} ph="(00) 00000-0000"/>
             <Fld T={T} label="E-mail" value={formCl.email} onChange={v=>setFormCl(d=>({...d,email:v}))} ph="email@exemplo.com"/>
+            {formCl.tipoPessoa==="pj"&&<div style={{gridColumn:"1/-1",fontSize:11,fontWeight:700,letterSpacing:"0.08em",textTransform:"uppercase",color:T.accent,marginTop:6}}>Representante legal (quem assina pela empresa)</div>}
+            {formCl.tipoPessoa==="pj"&&<Fld T={T} label="Nome completo do representante *" value={formCl.repNome||""} onChange={v=>setFormCl(d=>({...d,repNome:v}))}/>}
+            {formCl.tipoPessoa==="pj"&&<Fld T={T} label="CPF do representante" value={formCl.cpf||""} onChange={v=>setFormCl(d=>({...d,cpf:fmtCPF(v)}))} ph="000.000.000-00"/>}
             <div>
               <div style={{fontSize:11,color:T.muted,marginBottom:6}}>Sexo <span style={{fontSize:10}}>(define a flexão nos documentos)</span></div>
               <div style={{display:"flex",gap:6}}>
@@ -1593,7 +1611,7 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
       {/* tabela lista */}
       {clientes.length===0
         ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0"}}><Users size={38} strokeWidth={1.4} style={{margin:"0 auto 12px",display:"block"}}/>Nenhum cliente.</div>
-        :<div style={{overflowX:"auto",borderRadius:10,border:`1px solid ${T.border}`}}>
+        :<div className="tbl-wrap" style={{borderRadius:10,border:`1px solid ${T.border}`}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
             <thead><tr style={{background:T.card2}}>{["Cliente","CPF","Contato","Endereço","Área","Honorários","Recebido","Processos",""].map(h=><th key={h} style={{padding:"9px 13px",textAlign:"left",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",borderBottom:`1px solid ${T.border}`,fontWeight:500,whiteSpace:"nowrap"}}>{h}</th>)}</tr></thead>
             <tbody>
@@ -1611,7 +1629,7 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
                       {cl.email&&<div style={{fontSize:10,color:T.muted,marginTop:1}}>{cl.email}</div>}
                       {cl.origem&&<div style={{fontSize:10,color:T.muted,marginTop:1}}>Origem: {cl.origem}{cl.indicadoPor?` (${cl.indicadoPor})`:""}</div>}
                     </td>
-                    <td style={{padding:"10px 13px",color:T.muted,fontSize:11,fontFamily:"var(--font-ui)"}}>{cl.cpf||"—"}</td>
+                    <td style={{padding:"10px 13px",color:T.muted,fontSize:11,fontFamily:"var(--font-ui)"}}>{cl.tipoPessoa==="pj"?(cl.cnpj?"CNPJ "+cl.cnpj:"—"):(cl.cpf||"—")}</td>
                     <td style={{padding:"10px 13px",fontSize:11}}>
                       {cl.telefone?<PhoneLink phone={cl.telefone}/>:<span style={{color:T.muted}}>—</span>}
                     </td>
@@ -1645,7 +1663,7 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
         <Modal T={T} title={modalCliente.nome} sub={`${modalCliente.processos.length} processo${modalCliente.processos.length!==1?"s":""} · ${[...modalCliente.areas].join(", ")}`} onClose={()=>setModalCliente(null)} width={680}>
           <div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14}}>
-              {[["CPF",modalCliente.cpf||"—"],["Telefone",modalCliente.telefone||"—"],["E-mail",modalCliente.email||"—"],["Endereço",modalCliente.endereco?enderecoLinha(modalCliente)+(modalCliente.cidade?" — "+modalCliente.cidade:"")+(modalCliente.cep?" · CEP "+modalCliente.cep:""):"—"]].map(([l,v])=>(
+              {[[modalCliente.tipoPessoa==="pj"?"CNPJ":"CPF",(modalCliente.tipoPessoa==="pj"?modalCliente.cnpj:modalCliente.cpf)||"—"],["Telefone",modalCliente.telefone||"—"],["E-mail",modalCliente.email||"—"],["Endereço",modalCliente.endereco?enderecoLinha(modalCliente)+(modalCliente.cidade?" — "+modalCliente.cidade:"")+(modalCliente.cep?" · CEP "+modalCliente.cep:""):"—"]].map(([l,v])=>(
                 <div key={l} style={{background:T.card2,borderRadius:8,padding:"10px 13px",border:`1px solid ${T.border}`}}>
                   <div style={{fontSize:10,color:T.muted,textTransform:"uppercase",marginBottom:3}}>{l}</div>
                   <div style={{color:T.strong,fontSize:13}}>{l==="Telefone"&&modalCliente.telefone?<PhoneLink phone={modalCliente.telefone}/>:v}</div>
