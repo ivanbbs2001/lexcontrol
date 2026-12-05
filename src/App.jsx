@@ -9,6 +9,7 @@ import {getAntKey,setAntKey} from "./aiKey";
 import {mensagemDoDia} from "./mensagens";
 import {MODELOS_CONTRATO,MODELOS_PROCURACAO,num} from "./docConfig";
 import {runAutoBackup,listBackups,backupPayload} from "./backup";
+import {mergeDoc,normalizarDoc,J} from "./sync";
 
 /* ═══════════════════════════════════════════════════════
    THEMES
@@ -2547,82 +2548,76 @@ function App(){
   const [fbSaving, setFbSaving] = useState(false);
   const [fbError,  setFbError]  = useState(null);
   const [syncedAt, setSyncedAt] = useState(null);   // hora exata da última sync
-  const saveTimeout    = useRef(null);
-  const loadingFromFb  = useRef(false);  // true enquanto onSnapshot processa dados
-
   const T = THEMES[themeId];
 
-  /* ── 3. CARREGAR — abre canal em tempo real (prompt §4) */
+  // Estado de sincronismo: "base" = o que o servidor tinha na última leitura/gravação deste aparelho.
+  const baseRef   = useRef(null);
+  const timerRef  = useRef(null);
+  const salvandoRef = useRef(false);
+  const estadoAtual = {contracts,costs,manual,clientesExtra,contatos,audiencias,parceiros,theme:themeId};
+  const estadoRef = useRef(estadoAtual);
+  estadoRef.current = estadoAtual;
+  const docMain = () => db.collection("workspaces").doc(WS).collection("data").doc("main");
+
+  function aplicarEstado(doc){
+    setContracts(doc.contracts);setCosts(doc.costs);setManual(doc.manual);
+    setClientesExtra(doc.clientesExtra);setContatos(doc.contatos);setAudiencias(doc.audiencias);
+    setParceiros(doc.parceiros);if(doc.theme)setThemeId(doc.theme);
+  }
+
+  /* ── 3. CARREGAR — canal em tempo real. Mescla o que o servidor mandou com o que
+        ainda não foi gravado neste aparelho, em vez de substituir tudo. ── */
   useEffect(()=>{
-    const docRef = db.collection("workspaces").doc(WS).collection("data").doc("main");
-    const unsub = docRef.onSnapshot(
+    const unsub = docMain().onSnapshot(
       snap => {
-        loadingFromFb.current = true;     // sinaliza: esta mudança veio do Firebase
-        if(snap.exists){                  // compat SDK: propriedade booleana, NÃO método
-          const d = snap.data();
-          if(Array.isArray(d.contracts))  setContracts(d.contracts);
-          if(Array.isArray(d.costs))      setCosts(d.costs);
-          if(Array.isArray(d.manual))     setManual(d.manual);
-          if(Array.isArray(d.clientesExtra)) setClientesExtra(d.clientesExtra);
-          if(d.contatos&&typeof d.contatos==="object") setContatos(d.contatos);
-          if(Array.isArray(d.audiencias)) setAudiencias(d.audiencias);
-          if(Array.isArray(d.parceiros)) setParceiros(d.parceiros); else setParceiros(PARCEIROS_INICIAIS());
-          if(d.theme)                     setThemeId(d.theme);
-        }
+        const remoto = normalizarDoc(snap.exists ? snap.data() : {}, PARCEIROS_INICIAIS());
+        const base = baseRef.current;
+        const doc = base ? mergeDoc(base, estadoRef.current, remoto) : remoto;
+        baseRef.current = remoto;
+        aplicarEstado(doc);
         setFbLoaded(true);
       },
-      err => {
-        setFbError(err.message);
-        setFbLoaded(true);
-      }
+      err => { setFbError(err.message); setFbLoaded(true); }
     );
     return ()=>unsub();
   },[]);
 
-  /* ── 4. SALVAR — debounce 1.5s (prompt §5) ───────────
-     Guard 1: if(!fbLoaded) → nunca salva antes de carregar.
-     Guard 2: loadingFromFb → dado veio do Firebase, pula
-              este save para não criar loop infinito.
-  ── */
-  useEffect(()=>{
-    if(!fbLoaded) return;
-
-    // Dado veio do Firebase (onSnapshot)? Pula e reseta.
-    if(loadingFromFb.current){
-      loadingFromFb.current = false;
-      return;
+  /* ── 4. SALVAR — 1,5 s após a última alteração local. Só grava o que mudou aqui,
+        sobre o documento atual do servidor (transação), nunca o estado inteiro antigo. ── */
+  async function salvarAgora(){
+    if(salvandoRef.current){ timerRef.current=setTimeout(salvarAgora,500); return; }
+    salvandoRef.current = true;
+    setFbSaving(true);
+    try{
+      const ref = docMain();
+      const gravado = await db.runTransaction(async tx=>{
+        const snap = await tx.get(ref);
+        const remoto = normalizarDoc(snap.exists ? snap.data() : {}, PARCEIROS_INICIAIS());
+        const doc = mergeDoc(baseRef.current || remoto, estadoRef.current, remoto);
+        tx.set(ref, {...doc, updatedAt: new Date().toISOString()});
+        return doc;
+      });
+      // Mostra o que o servidor tem + as alterações que ainda estão na tela (feitas durante a gravação)
+      const visao = mergeDoc(baseRef.current || gravado, estadoRef.current, gravado);
+      baseRef.current = gravado;
+      aplicarEstado(visao);
+      setFbError(null);
+      setSyncedAt(new Date());
+    }catch(e){
+      setFbError(e.message || "Erro ao salvar");
+      timerRef.current=setTimeout(salvarAgora,5000);   // tenta de novo; as alterações continuam na tela
+    }finally{
+      salvandoRef.current = false;
+      setFbSaving(false);
     }
+  }
 
-    clearTimeout(saveTimeout.current);
-    saveTimeout.current = setTimeout(async ()=>{
-      setFbSaving(true);
-      try{
-        await db.collection("workspaces").doc(WS)
-                       .collection("data").doc("main")
-                       .set({
-                         contracts,
-                         costs,
-                         manual,
-                         clientesExtra,
-                         contatos,
-                         audiencias,
-                         parceiros,
-                         theme: themeId,
-                         updatedAt: new Date().toISOString(),
-                       });
-        setFbSaving(false);
-        setFbError(null);
-        setSyncedAt(new Date());
-      }catch(e){
-        setFbSaving(false);
-        setFbError(e.message || "Erro ao salvar");
-      }
-    }, 1500);
+  useEffect(()=>{
+    if(!fbLoaded || !baseRef.current) return;
+    if(J(estadoAtual)===J(baseRef.current)){ clearTimeout(timerRef.current); return; }
+    clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(salvarAgora, 1500);
   },[contracts, costs, manual, clientesExtra, contatos, audiencias, parceiros, themeId, fbLoaded]);
-  //                                    ^^^^^^^^^
-  //  fbLoaded no array faz o primeiro save rodar logo
-  //  após o carregamento — necessário para persistir
-  //  edições feitas antes de fbLoaded virar true.
 
   /* ── Backup automático semanal (uma vez por abertura, após carregar) ── */
   const backupFeito=useRef(false);
