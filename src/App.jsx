@@ -1487,6 +1487,10 @@ function TabRelatorio({T,contracts,manual,costs}){
   const totEnt=entradas.reduce((s,v)=>s+v,0);
   const totSai=saidas.reduce((s,v)=>s+v,0);
   const totSal=totEnt-totSai;
+  // média mensal do saldo: ano anterior = 12 meses; ano atual = meses até o mês anterior ao atual; ano futuro = sem média
+  const _now=new Date();
+  const mesesDoAno=anoSel<_now.getFullYear()?12:anoSel===_now.getFullYear()?_now.getMonth():0;
+  const mediaSaldo=mesesDoAno>0?totSal/mesesDoAno:null;
 
   useEffect(()=>{
     if(!chartRef.current||meses.length===0)return;
@@ -1550,7 +1554,7 @@ function TabRelatorio({T,contracts,manual,costs}){
         </div>
         <div style={{background:totSal>=0?T.successBg:T.dangerBg,border:`1px solid ${totSal>=0?T.successText:T.dangerText}55`,borderRadius:12,padding:"14px 18px",flex:"1 1 140px",textAlign:"center"}}>
           <div style={{fontSize:10,color:totSal>=0?T.successText:T.dangerText,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:4}}>Saldo Período</div>
-          <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:26,fontWeight:700,color:totSal>=0?T.successText:T.dangerText}}>{fmt(totSal)}</div>
+          <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:26,fontWeight:700,color:totSal>=0?T.successText:T.dangerText}}>{fmt(totSal)}{mediaSaldo!==null&&<span style={{fontSize:14,fontWeight:500,marginLeft:8,opacity:.8}}>({fmt(mediaSaldo)}/mês)</span>}</div>
         </div>
         <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:12,padding:"14px 18px",flex:"1 1 140px",textAlign:"center"}}>
           <div style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:4}}>Meses Selecionados</div>
@@ -1584,7 +1588,7 @@ function TabRelatorio({T,contracts,manual,costs}){
               <td style={{padding:"10px 14px",fontSize:11,color:T.muted,textTransform:"uppercase"}}>Total</td>
               <td style={{padding:"10px 14px",color:"#10b981",fontWeight:700}}>{fmt(totEnt)}</td>
               <td style={{padding:"10px 14px",color:"#ef4444",fontWeight:700}}>{fmt(totSai)}</td>
-              <td style={{padding:"10px 14px",fontWeight:700,color:totSal>=0?"#10b981":"#ef4444"}}>{fmt(totSal)}</td>
+              <td style={{padding:"10px 14px",fontWeight:700,color:totSal>=0?"#10b981":"#ef4444"}}>{fmt(totSal)}{mediaSaldo!==null&&<span style={{fontWeight:500,marginLeft:8,opacity:.8}}>({fmt(mediaSaldo)}/mês)</span>}</td>
             </tr></tfoot>
           </table>
         </div>
