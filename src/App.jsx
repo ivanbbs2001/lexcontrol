@@ -360,9 +360,25 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
 ═══════════════════════════════════════════════════════ */
 const PARCEIROS_INICIAIS=()=>[{id:"parc-talita",nome:"Talita Mayer Bueno",sexo:"F",estadoCivil:"casado",oab:"63.702",telefone:"",email:"",observacoes:"Parceira principal",ativo:true}];
 const EMPTY_PARCEIRO=()=>({id:"parc-"+genId(),nome:"",sexo:"F",estadoCivil:"casado",oab:"",telefone:"",email:"",observacoes:"",ativo:true});
-function TabParcerias({T,parceiros,setParceiros,contracts}){
+// Direção da parceria: "enviado por" = cliente cadastrado com origem Parceria/convênio cujo indicador é o parceiro.
+// Não há campo de direção no contrato: a regra usa o cadastro do cliente. Demais contratos com parceiro = "enviado para ele".
+function direcaoParceria(c,parceiro,clientesExtra){
+  const cli=clientesExtra.find(x=>(x.nome||"").trim().toLowerCase()===(c.cliente||"").trim().toLowerCase());
+  if(!cli||cli.origem!=="Parceria / convênio")return "para";
+  const ind=(cli.indicadoPor||"").trim().toLowerCase();
+  const primeiro=(parceiro.nome||"").trim().split(/\s+/)[0].toLowerCase();
+  return ind&&primeiro&&(ind===(parceiro.nome||"").trim().toLowerCase()||ind.includes(primeiro))?"por":"para";
+}
+function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[]}){
   const [form,setForm]=useState(null);
   const usos=id=>contracts.filter(c=>c.parceiroId===id).length;
+  const resumoParc=p=>{
+    const do_=contracts.filter(c=>c.parceiroId===p.id);
+    const por=do_.filter(c=>direcaoParceria(c,p,clientesExtra)==="por");
+    const para=do_.filter(c=>direcaoParceria(c,p,clientesExtra)==="para");
+    const julia=por.reduce((acc,c)=>{const julPct=100-numBR(c.parceiroPct);return acc+(c.schedule||[]).filter(x=>x.pago).reduce((s2,x)=>s2+numBR(x.valor)*julPct/100,0);},0);
+    return{por:por.length,para:para.length,julia};
+  };
   function salvar(){
     if(!form.nome.trim()){notify("Informe o nome.");return;}
     setParceiros(p=>p.some(x=>x.id===form.id)?p.map(x=>x.id===form.id?form:x):[...p,form]);setForm(null);
@@ -394,6 +410,10 @@ function TabParcerias({T,parceiros,setParceiros,contracts}){
               {p.email&&<div><Mail size={12} style={{verticalAlign:-1}}/> {p.email}</div>}
               {p.observacoes&&<div style={{marginTop:4}}>{p.observacoes}</div>}
               <div style={{marginTop:4,color:T.infoText}}>{usos(p.id)} contrato(s) vinculado(s)</div>
+              {(()=>{const r=resumoParc(p);return <div style={{marginTop:4,color:T.text,lineHeight:1.6}}>
+                <div>Enviados por ele: <b>{r.por}</b> contrato(s) · Juliana recebeu <b>{fmt(r.julia)}</b></div>
+                <div>Enviados para ele: <b>{r.para}</b> contrato(s)</div>
+              </div>;})()}
             </div>
             <div style={{display:"flex",gap:6,marginTop:10}}>
               <button className="bhov" onClick={()=>setForm({...p})} style={{background:T.infoBg,border:"none",borderRadius:5,padding:"5px 10px",fontSize:12,color:T.infoText}}>Editar</button>
@@ -2997,7 +3017,7 @@ function App(){
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:14,marginBottom:14}}>{[0,1,2,3].map(i=><div key={i} className="skeleton" style={{height:96}}/>)}</div>
             <div className="skeleton" style={{height:240,marginBottom:14}}/><div className="skeleton" style={{height:160}}/></div>
           :tab==="inicio"       ?<TabInicio T={T} contracts={contracts} manual={manual} costs={costs} contatos={contatos} clientesExtra={clientesExtra} audiencias={audiencias} setTab={setTab}/>
-          :tab==="parcerias"    ?<TabParcerias T={T} parceiros={parceiros} setParceiros={setParceiros} contracts={contracts}/>
+          :tab==="parcerias"    ?<TabParcerias T={T} parceiros={parceiros} setParceiros={setParceiros} contracts={contracts} clientesExtra={clientesExtra}/>
           :tab==="audiencias"   ?<TabAudiencias T={T} audiencias={audiencias} setAudiencias={setAudiencias} contracts={contracts} manual={manual} clientesExtra={clientesExtra}/>
           :tab==="contratos"    ?<TabContratos T={T} contracts={contracts} setContracts={setContracts} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} parceiros={parceiros}/>
           :tab==="pagamentos"   ?<TabPagamentos T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros}/>
