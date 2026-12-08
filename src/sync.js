@@ -3,7 +3,7 @@
 // Ao gravar, só as alterações feitas localmente em relação à base são aplicadas
 // sobre o que está no servidor agora. Assim uma aba antiga não apaga o trabalho de outra.
 
-export const LISTAS = ["contracts", "costs", "manual", "clientesExtra", "audiencias", "parceiros"];
+export const LISTAS = ["contracts", "costs", "manual", "clientesExtra", "audiencias", "parceiros", "dativas"];
 
 // JSON com chaves ordenadas: comparação estável entre aparelhos
 export const J = x => JSON.stringify(x ?? null, (k, v) =>
@@ -63,6 +63,7 @@ export function normalizarDoc(d = {}, parceirosPadrao = []) {
     clientesExtra: arr(d.clientesExtra),
     contatos: d.contatos && typeof d.contatos === "object" ? d.contatos : {},
     audiencias: arr(d.audiencias),
+    dativas: arr(d.dativas),
     parceiros: Array.isArray(d.parceiros) ? d.parceiros : parceirosPadrao,
     theme: d.theme,
   };
