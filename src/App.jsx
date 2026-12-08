@@ -1315,6 +1315,132 @@ function TabDativas({T,dativas,setDativas}){
   );
 }
 
+// ─── Contador: entradas e saídas do ano-calendário, com documento e pendências, exportável em CSV ───
+const numBR=v=>{if(typeof v==="number")return v;let t=String(v??"").trim();if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");return parseFloat(t)||0;};
+const anoISO=v=>{const m=String(v??"").match(/^(\d{4})-\d{2}-\d{2}$/);return m?Number(m[1]):null;};
+const DOC_OPCOES=[["","— não informado"],["recibo","Recibo"],["nfse","NFS-e (nota fiscal)"],["comprovante","Comprovante do Estado / ordem"],["nenhum","Sem documento"]];
+function TabContador({T,contracts,setContracts,manual,setManual,dativas,setDativas,costs,setCosts}){
+  const anoAtual=new Date().getFullYear();
+  const [ano,setAno]=useState(anoAtual);
+  const anos=Array.from({length:6},(_,i)=>anoAtual-3+i);
+
+  // entradas particulares (parcelas pagas) + manuais pagos + dativas recebidas
+  const entradas=[
+    ...contracts.flatMap(c=>(c.schedule||[]).filter(s=>s.pago&&anoISO(s.dataPgto)===ano).map(s=>({
+      k:"s:"+c.id+":"+s.id,origem:"Particular",data:s.dataPgto,cliente:c.cliente||"",doc:c.cpf||"",
+      descricao:s.descricao||"Parcela",valor:numBR(s.valor),irrf:0,docTipo:s.docTipo||"",docNumero:s.docNumero||"",
+      parceiro:c.parceiroId?numBR(s.valor)*numBR(c.parceiroPct)/100:0,rra:0,
+      salvar:(tipo,num)=>setContracts(p=>p.map(x=>x.id===c.id?{...x,schedule:x.schedule.map(y=>y.id===s.id?{...y,docTipo:tipo,docNumero:num}:y)}:x))}))),
+    ...manual.filter(m=>m.pago&&anoISO(m.dataPgto)===ano).map(m=>({
+      k:"m:"+m.id,origem:"Particular (manual)",data:m.dataPgto,cliente:m.cliente||"",doc:"",
+      descricao:m.descricao||"Pagamento manual",valor:numBR(m.valor),irrf:0,docTipo:m.docTipo||"",docNumero:m.docNumero||"",
+      parceiro:0,rra:0,salvar:(tipo,num)=>setManual(p=>p.map(x=>x.id===m.id?{...x,docTipo:tipo,docNumero:num}:x))})),
+    ...dativas.filter(d=>anoISO(d.dataRecebimento)===ano).map(d=>({
+      k:"d:"+d.id,origem:"Dativa",data:d.dataRecebimento,cliente:d.cliente||"",doc:d.processo||"",
+      descricao:"Honorários dativos"+(d.processo?" · "+d.processo:""),valor:numBR(d.valorBruto),irrf:numBR(d.irrf),rra:calcDativa(d).rra,
+      docTipo:d.docTipo||(d.comprovante?"comprovante":""),docNumero:d.comprovante||d.docNumero||"",parceiro:0,
+      salvar:(tipo,num)=>setDativas(p=>p.map(x=>x.id===d.id?{...x,docTipo:tipo,docNumero:num,comprovante:num}:x))})),
+  ].sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+
+  const saidas=costs.filter(c=>c.pago&&anoISO(c.dataPagamento)===ano).map(c=>({
+    k:"c:"+c.id,data:c.dataPagamento,descricao:c.descricao||"",categoria:c.categoria||"",valor:numBR(c.valor),
+    docTipo:c.docTipo||"",docNumero:c.docNumero||"",
+    salvar:(tipo,num)=>setCosts(p=>p.map(x=>x.id===c.id?{...x,docTipo:tipo,docNumero:num}:x))})).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
+
+  const totEnt=entradas.reduce((s,e)=>s+e.valor,0);
+  const totIrrf=entradas.reduce((s,e)=>s+e.irrf,0);
+  const totSai=saidas.reduce((s,e)=>s+e.valor,0);
+  const pendEnt=entradas.filter(e=>!e.docTipo||e.docTipo==="nenhum");
+  const pendSai=saidas.filter(e=>!e.docTipo||e.docTipo==="nenhum");
+  const rotuloDoc=v=>DOC_OPCOES.find(o=>o[0]===v)?.[1]||"—";
+
+  function exportar(){
+    const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+    const br=v=>Number(v||0).toFixed(2).replace(".",",");
+    const linhas=[["Tipo","Data","Origem/Categoria","Descrição","Cliente/Processo","CPF/Processo","Valor","IRRF retido","Parte parceiro","Parte RRA (anos anteriores)","Documento","Número do documento"].map(q).join(";")];
+    entradas.forEach(e=>linhas.push(["Entrada",e.data,e.origem,e.descricao,e.cliente,e.doc,br(e.valor),br(e.irrf),br(e.parceiro),br(e.rra),rotuloDoc(e.docTipo),e.docNumero].map(q).join(";")));
+    saidas.forEach(e=>linhas.push(["Saída",e.data,e.categoria,e.descricao,"","",br(e.valor),"","","",rotuloDoc(e.docTipo),e.docNumero].map(q).join(";")));
+    const blob=new Blob(["﻿"+linhas.join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`contador-${ano}.csv`;document.body.appendChild(a);a.click();a.remove();
+  }
+
+  const card=(label,val,cor)=>(
+    <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:12,padding:"14px 16px",textAlign:"center"}}>
+      <div style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:4}}>{label}</div>
+      <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:24,fontWeight:700,color:cor||T.accent}}>{typeof val==="number"?fmt(val):val}</div>
+    </div>);
+  const th={padding:"8px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",textAlign:"left",background:T.card2,borderBottom:`1px solid ${T.border}`};
+  const td={padding:"8px 10px",fontSize:12,color:T.text,borderBottom:`1px solid ${T.border}`};
+  const selDoc=(valor,onChange)=><select value={valor} onChange={e=>onChange(e.target.value)} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"4px 6px",color:T.text,fontSize:12}}>{DOC_OPCOES.map(([v,l])=><option key={v} value={v}>{l}</option>)}</select>;
+  const numDoc=(valor,onChange)=><input value={valor} onChange={e=>onChange(e.target.value)} placeholder="nº" style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"4px 6px",color:T.text,fontSize:12,width:110}}/>;
+
+  return(
+    <div>
+      <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:16,flexWrap:"wrap"}}>
+        <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:20,fontWeight:600,color:T.strong}}>Contador — ano-calendário</div>
+        <select value={ano} onChange={e=>setAno(Number(e.target.value))} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:8,padding:"6px 10px",color:T.text,fontSize:13}}>{anos.map(a=><option key={a} value={a}>{a}</option>)}</select>
+        <div style={{flex:1}}/>
+        <Btn T={T} onClick={exportar}>Exportar CSV</Btn>
+      </div>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginBottom:16}}>
+        {card("Entradas",totEnt,T.successText)}
+        {card("IRRF retido (entradas)",totIrrf,T.muted)}
+        {card("Saídas",totSai,T.dangerText)}
+        {card("Resultado",totEnt-totSai,totEnt-totSai<0?T.dangerText:T.successText)}
+      </div>
+
+      <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:12,padding:"12px 14px",marginBottom:16}}>
+        <div style={{fontSize:12,fontWeight:700,color:T.accent,marginBottom:8}}>Pendências para conferir com o contador</div>
+        <div style={{fontSize:12,color:T.text,lineHeight:1.7}}>
+          {pendEnt.length===0&&pendSai.length===0?"Nenhuma pendência de documento neste ano.":<>
+            <div>{pendEnt.length} entrada(s) sem recibo ou nota fiscal{pendEnt.length?": "+pendEnt.slice(0,6).map(e=>`${e.cliente||e.descricao} (${fmt(e.valor)})`).join(", "):""}{pendEnt.length>6?" …":""}</div>
+            <div>{pendSai.length} saída(s) sem comprovante{pendSai.length?": "+pendSai.slice(0,6).map(e=>`${e.descricao} (${fmt(e.valor)})`).join(", "):""}{pendSai.length>6?" …":""}</div>
+          </>}
+        </div>
+      </div>
+
+      <div style={{fontSize:12,fontWeight:700,color:T.accent,marginBottom:6}}>Entradas</div>
+      {entradas.length===0?<div style={{color:T.muted,fontSize:12,padding:"12px 0 20px"}}>Nenhuma entrada em {ano}.</div>:
+        <div className="tbl-wrap" style={{borderRadius:10,border:`1px solid ${T.border}`,marginBottom:20}}>
+          <table style={{width:"100%",borderCollapse:"collapse"}}>
+            <thead><tr>{["Data","Origem","Cliente / processo","Descrição","Valor","IRRF","Parte parceiro","RRA","Documento","Nº"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
+            <tbody>{entradas.map(e=>(
+              <tr key={e.k}>
+                <td style={td}>{e.data?e.data.split("-").reverse().join("/"):"—"}</td>
+                <td style={td}>{e.origem}</td>
+                <td style={td}>{e.cliente||"—"}{e.doc?<div style={{fontSize:10,color:T.muted}}>{e.doc}</div>:null}</td>
+                <td style={td}>{e.descricao}</td>
+                <td style={{...td,textAlign:"right"}}>{fmt(e.valor)}</td>
+                <td style={{...td,textAlign:"right",color:T.muted}}>{e.irrf?fmt(e.irrf):"—"}</td>
+                <td style={{...td,textAlign:"right",color:T.muted}}>{e.parceiro?fmt(e.parceiro):"—"}</td>
+                <td style={{...td,textAlign:"right",color:"#b45309"}}>{e.rra?fmt(e.rra):"—"}</td>
+                <td style={td}>{selDoc(e.docTipo,v=>e.salvar(v,e.docNumero))}</td>
+                <td style={td}>{numDoc(e.docNumero,v=>e.salvar(e.docTipo,v))}</td>
+              </tr>))}</tbody>
+          </table>
+        </div>}
+
+      <div style={{fontSize:12,fontWeight:700,color:T.accent,marginBottom:6}}>Saídas</div>
+      {saidas.length===0?<div style={{color:T.muted,fontSize:12,padding:"12px 0 20px"}}>Nenhuma saída paga em {ano}.</div>:
+        <div className="tbl-wrap" style={{borderRadius:10,border:`1px solid ${T.border}`}}>
+          <table style={{width:"100%",borderCollapse:"collapse"}}>
+            <thead><tr>{["Data","Categoria","Descrição","Valor","Documento","Nº"].map(h=><th key={h} style={th}>{h}</th>)}</tr></thead>
+            <tbody>{saidas.map(e=>(
+              <tr key={e.k}>
+                <td style={td}>{e.data?e.data.split("-").reverse().join("/"):"—"}</td>
+                <td style={td}>{e.categoria}</td>
+                <td style={td}>{e.descricao}</td>
+                <td style={{...td,textAlign:"right"}}>{fmt(e.valor)}</td>
+                <td style={td}>{selDoc(e.docTipo,v=>e.salvar(v,e.docNumero))}</td>
+                <td style={td}>{numDoc(e.docNumero,v=>e.salvar(e.docTipo,v))}</td>
+              </tr>))}</tbody>
+          </table>
+        </div>}
+      <div style={{fontSize:11,color:T.muted,marginTop:12,lineHeight:1.5}}>Entradas por data de pagamento ou recebimento; saídas por data de pagamento. Confirme com o contador antes de usar os totais na declaração.</div>
+    </div>
+  );
+}
+
 function TabRelatorio({T,contracts,manual,costs}){
   const now=new Date();
   const [anoSel,setAnoSel]=useState(now.getFullYear());
@@ -2783,6 +2909,7 @@ function App(){
     {id:"contratos",label:"Contratos",icon:FileText},
     {id:"pagamentos",label:"Pagamentos",icon:Wallet},
     {id:"dativas",label:"Dativas",icon:Scale},
+    {id:"contador",label:"Contador",icon:FileCheck},
     {id:"custos",label:"Custos",icon:Building2},
     {id:"clientes",label:"Clientes",icon:Users},
     {id:"audiencias",label:"Audiências",icon:Gavel},
@@ -2875,6 +3002,7 @@ function App(){
           :tab==="contratos"    ?<TabContratos T={T} contracts={contracts} setContracts={setContracts} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} parceiros={parceiros}/>
           :tab==="pagamentos"   ?<TabPagamentos T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros}/>
           :tab==="dativas"     ?<TabDativas T={T} dativas={dativas} setDativas={setDativas}/>
+          :tab==="contador"    ?<TabContador T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} dativas={dativas} setDativas={setDativas} costs={costs} setCosts={setCosts}/>
           :tab==="custos"       ?<CostsTab T={T} contracts={contracts} manual={manual} costs={costs} setCosts={setCosts}/>
           :tab==="clientes"     ?<TabClientes T={T} pedidoEditCliente={pedidoEditCliente} onPedidoEditFeito={()=>setPedidoEditCliente(null)} contracts={contracts} manual={manual} costs={costs} audiencias={audiencias} setTab={setTab} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} setContracts={setContracts} setManual={setManual} setAudiencias={setAudiencias} setContatos={setContatos} contatos={contatos} marcarContato={marcarContato}/>
           :tab==="relatorio"    ?<TabRelatorio T={T} contracts={contracts} manual={manual} costs={costs}/>
