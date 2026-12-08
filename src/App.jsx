@@ -1892,8 +1892,8 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
                       {cl.email&&<div style={{fontSize:10,color:T.muted,marginTop:1}}>{cl.email}</div>}
                       {cl.origem&&<div style={{fontSize:10,color:T.muted,marginTop:1}}>Origem: {cl.origem}{cl.indicadoPor?` (${cl.indicadoPor})`:""}</div>}
                     </td>
-                    <td style={{padding:"10px 13px",color:T.muted,fontSize:11,fontFamily:"var(--font-ui)"}}>{cl.tipoPessoa==="pj"?(cl.cnpj?"CNPJ "+cl.cnpj:"—"):(cl.cpf||"—")}</td>
-                    <td style={{padding:"10px 13px",fontSize:11}}>
+                    <td style={{padding:"10px 13px",color:T.muted,fontSize:11,fontFamily:"var(--font-ui)",whiteSpace:"nowrap"}}>{cl.tipoPessoa==="pj"?(cl.cnpj?"CNPJ "+cl.cnpj:"—"):(cl.cpf||"—")}</td>
+                    <td style={{padding:"10px 13px",fontSize:11,whiteSpace:"nowrap"}}>
                       {cl.telefone?<PhoneLink phone={cl.telefone}/>:<span style={{color:T.muted}}>—</span>}
                     </td>
                     <td style={{padding:"10px 13px",fontSize:11,color:T.muted,maxWidth:160}}>
