@@ -365,6 +365,7 @@ const EMPTY_PARCEIRO=()=>({id:"parc-"+genId(),nome:"",sexo:"F",estadoCivil:"casa
 function direcaoParceria(c,parceiro,clientesExtra){
   const cli=clientesExtra.find(x=>(x.nome||"").trim().toLowerCase()===(c.cliente||"").trim().toLowerCase());
   if(!cli||cli.origem!=="Indicação de advogado")return "para";
+  if(cli.indicadorParceiroId)return cli.indicadorParceiroId===parceiro.id?"por":"para";
   const ind=(cli.indicadoPor||"").trim().toLowerCase();
   const nome=(parceiro.nome||"").trim().toLowerCase();
   return ind&&nome&&(ind===nome||ind.includes(nome))?"por":"para";
@@ -1596,7 +1597,7 @@ function TabRelatorio({T,contracts,manual,costs}){
    TAB CLIENTES — lista com edição e exclusão
 ═══════════════════════════════════════════════════════ */
 const ORIGENS=["Indicação de advogado","Indicação de cliente","Indicação de amigo/familiar","Instagram","Facebook","WhatsApp","Google / Site","Anúncio pago","Parceria / convênio","OAB / Assistência judiciária","Cliente antigo (retorno)","Outro"];
-const EMPTY_CLIENTE = ()=>({id:genId(),nome:"",cpf:"",telefone:"",email:"",cep:"",endereco:"",numero:"",cidade:"",origem:"",indicadoPor:"",observacoes:"",sexo:"",estadoCivil:"",profissao:"",nacionalidade:"",rg:"",tipoPessoa:"pf",cnpj:"",repNome:""});
+const EMPTY_CLIENTE = ()=>({id:genId(),nome:"",cpf:"",telefone:"",email:"",cep:"",endereco:"",numero:"",cidade:"",origem:"",indicadoPor:"",indicadorParceiroId:"",observacoes:"",sexo:"",estadoCivil:"",profissao:"",nacionalidade:"",rg:"",tipoPessoa:"pf",cnpj:"",repNome:""});
 
 const fmtCEP=v=>{const d=String(v||"").replace(/\D/g,"").slice(0,8);return d.length>5?d.slice(0,5)+"-"+d.slice(5):d;};
 const enderecoLinha=x=>[x?.endereco,x?.numero].filter(v=>v&&String(v).trim()).join(", ");
@@ -1621,7 +1622,7 @@ function fmtCPF(v){
   return d.replace(/(\d{3})(\d{3})(\d{3})(\d{1,2})/,"$1.$2.$3-$4");
 }
 
-function TabClientes({T,pedidoEditCliente,onPedidoEditFeito,contracts,manual,costs,audiencias,clientesExtra,setClientesExtra,setContracts,setManual,setAudiencias,setContatos,contatos,marcarContato}){
+function TabClientes({T,pedidoEditCliente,onPedidoEditFeito,contracts,manual,costs,audiencias,clientesExtra,setClientesExtra,setContracts,setManual,setAudiencias,setContatos,contatos,marcarContato,parceiros=[]}){
   const [busca,setBusca]=useState("");
   const [modalCliente,setModalCliente]=useState(null);
   const [showForm,setShowForm]=useState(false);
@@ -1669,7 +1670,7 @@ function TabClientes({T,pedidoEditCliente,onPedidoEditFeito,contracts,manual,cos
   const clientes=[...allKeys].map(k=>{
     const fromData=clientMap[k]||{nome:(clientesExtra||[]).find(c=>c.nome.trim().toLowerCase()===k)?.nome||k,processos:[],valorTotal:0,valorRecebido:0,areas:new Set(),status:{}};
     const extra=(clientesExtra||[]).find(c=>c.nome.trim().toLowerCase()===k)||{};
-    return{...fromData,telefone:extra.telefone||fromData.telefone||"",cpf:extra.cpf||"",email:extra.email||"",cep:extra.cep||"",numero:extra.numero||"",endereco:extra.endereco||"",cidade:extra.cidade||"",origem:extra.origem||"",indicadoPor:extra.indicadoPor||"",observacoes:extra.observacoes||"",tipoPessoa:extra.tipoPessoa||"pf",cnpj:extra.cnpj||"",repNome:extra.repNome||"",idExtra:extra.id||null};
+    return{...fromData,telefone:extra.telefone||fromData.telefone||"",cpf:extra.cpf||"",email:extra.email||"",cep:extra.cep||"",numero:extra.numero||"",endereco:extra.endereco||"",cidade:extra.cidade||"",origem:extra.origem||"",indicadoPor:extra.indicadoPor||"",observacoes:extra.observacoes||"",tipoPessoa:extra.tipoPessoa||"pf",cnpj:extra.cnpj||"",repNome:extra.repNome||"",indicadorParceiroId:extra.indicadorParceiroId||"",idExtra:extra.id||null};
   }).filter(c=>!busca||c.nome.toLowerCase().includes(busca.toLowerCase()))
     .sort((a,b)=>a.nome.localeCompare(b.nome));
 
@@ -1688,7 +1689,7 @@ function TabClientes({T,pedidoEditCliente,onPedidoEditFeito,contracts,manual,cos
   function openEdit(cl){
     const raw=(clientesExtra||[]).find(c=>c.id===cl.idExtra)||{};
     setEditId(cl.idExtra||cl.nome);
-    setFormCl({id:cl.idExtra||genId(),tipoPessoa:raw.tipoPessoa||"pf",cnpj:raw.cnpj||"",repNome:raw.repNome||"",nome:cl.nome,cpf:cl.cpf||"",telefone:cl.telefone||"",email:cl.email||"",cep:cl.cep||"",numero:cl.numero||"",endereco:cl.endereco||"",cidade:cl.cidade||"",origem:cl.origem||"",indicadoPor:cl.indicadoPor||"",observacoes:cl.observacoes||"",sexo:raw.sexo||"",estadoCivil:raw.estadoCivil||"",profissao:raw.profissao||"",nacionalidade:raw.nacionalidade||"",rg:raw.rg||""});
+    setFormCl({id:cl.idExtra||genId(),tipoPessoa:raw.tipoPessoa||"pf",cnpj:raw.cnpj||"",repNome:raw.repNome||"",nome:cl.nome,cpf:cl.cpf||"",telefone:cl.telefone||"",email:cl.email||"",cep:cl.cep||"",numero:cl.numero||"",endereco:cl.endereco||"",cidade:cl.cidade||"",origem:cl.origem||"",indicadoPor:cl.indicadoPor||"",indicadorParceiroId:raw.indicadorParceiroId||"",indicadorEhParceiro:!!raw.indicadorParceiroId,observacoes:cl.observacoes||"",sexo:raw.sexo||"",estadoCivil:raw.estadoCivil||"",profissao:raw.profissao||"",nacionalidade:raw.nacionalidade||"",rg:raw.rg||""});
     setShowForm(true);
   }
   function saveForm(){
@@ -1842,7 +1843,14 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
             <Fld T={T} label="Cidade / UF" value={formCl.cidade} onChange={v=>setFormCl(d=>({...d,cidade:v}))} ph="Cascavel / PR"/>
             <Fld T={T} label="Como o cliente chegou?" value={formCl.origem||""} onChange={v=>setFormCl(d=>({...d,origem:v}))} options={[{v:"",l:"Não informado"},...ORIGENS]}/>
             {(formCl.origem||"").startsWith("Indicação")||formCl.origem==="Parceria / convênio"
-              ?<Fld T={T} label={formCl.origem==="Parceria / convênio"?"Parceiro / convênio":"Indicado por"} value={formCl.indicadoPor||""} onChange={v=>setFormCl(d=>({...d,indicadoPor:v}))} ph="Nome de quem indicou"/>
+              ?<div style={{gridColumn:"1/-1",display:"grid",gridTemplateColumns:"1fr 1fr",gap:12}}>
+                 {formCl.origem==="Indicação de advogado"&&<label style={{gridColumn:"1/-1",display:"flex",gap:8,alignItems:"center",cursor:"pointer",fontSize:12,color:T.text}}>
+                   <input type="checkbox" checked={!!formCl.indicadorEhParceiro} onChange={e=>setFormCl(d=>({...d,indicadorEhParceiro:e.target.checked,indicadorParceiroId:"",indicadoPor:e.target.checked?"":d.indicadoPor}))} style={{accentColor:T.accent}}/> PARCEIRO — indicado por advogado parceiro cadastrado
+                 </label>}
+                 {formCl.origem==="Indicação de advogado"&&formCl.indicadorEhParceiro
+                   ?<Fld T={T} label="Parceiro que indicou" value={formCl.indicadorParceiroId||""} onChange={v=>setFormCl(d=>({...d,indicadorParceiroId:v,indicadoPor:(parceiros.find(x=>x.id===v)?.nome)||""}))} options={[{v:"",l:"— selecione"},...parceiros.map(x=>({v:x.id,l:x.nome+(x.ativo===false?" (inativo)":"")}))]}/>
+                   :<Fld T={T} label={formCl.origem==="Parceria / convênio"?"Parceiro / convênio":"Indicado por"} value={formCl.indicadoPor||""} onChange={v=>setFormCl(d=>({...d,indicadoPor:v}))} ph="Nome de quem indicou"/>}
+               </div>
               :<div/>}
             <div style={{gridColumn:"1/-1"}}><Fld T={T} label="Observações" value={formCl.observacoes} onChange={v=>setFormCl(d=>({...d,observacoes:v}))} type="textarea"/></div>
           </div>
@@ -3024,7 +3032,7 @@ function App(){
           :tab==="dativas"     ?<TabDativas T={T} dativas={dativas} setDativas={setDativas}/>
           :tab==="contador"    ?<TabContador T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} dativas={dativas} setDativas={setDativas} costs={costs} setCosts={setCosts}/>
           :tab==="custos"       ?<CostsTab T={T} contracts={contracts} manual={manual} costs={costs} setCosts={setCosts}/>
-          :tab==="clientes"     ?<TabClientes T={T} pedidoEditCliente={pedidoEditCliente} onPedidoEditFeito={()=>setPedidoEditCliente(null)} contracts={contracts} manual={manual} costs={costs} audiencias={audiencias} setTab={setTab} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} setContracts={setContracts} setManual={setManual} setAudiencias={setAudiencias} setContatos={setContatos} contatos={contatos} marcarContato={marcarContato}/>
+          :tab==="clientes"     ?<TabClientes parceiros={parceiros} T={T} pedidoEditCliente={pedidoEditCliente} onPedidoEditFeito={()=>setPedidoEditCliente(null)} contracts={contracts} manual={manual} costs={costs} audiencias={audiencias} setTab={setTab} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} setContracts={setContracts} setManual={setManual} setAudiencias={setAudiencias} setContatos={setContatos} contatos={contatos} marcarContato={marcarContato}/>
           :tab==="relatorio"    ?<TabRelatorio T={T} contracts={contracts} manual={manual} costs={costs}/>
           :tab==="configuracoes"?<TabConfig T={T} contracts={contracts} costs={costs} manual={manual} clientesExtra={clientesExtra} contatos={contatos} audiencias={audiencias} parceiros={parceiros} setParceiros={setParceiros} setAudiencias={setAudiencias} setContracts={setContracts} setCosts={setCosts} setManual={setManual} setClientesExtra={setClientesExtra} setContatos={setContatos}/>
           :<TabLinks T={T}/>
