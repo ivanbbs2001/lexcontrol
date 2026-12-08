@@ -1213,7 +1213,8 @@ function CostsTab({T,contracts,manual,costs,setCosts}){
 ═══════════════════════════════════════════════════════ */
 // ─── Dativas: honorários de advogado dativo (pagos pelo Estado) ───
 const valorBR=v=>{let t=String(v??"").trim();if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");const n=parseFloat(t);return isNaN(n)?0:n;};
-const DATIVA_VAZIA=()=>{const a=new Date().getFullYear();return{id:genId(),processo:"",juizo:"",cliente:"",dataRecebimento:"",valorBruto:"",irrf:"",mesIni:1,anoIni:a,mesFim:12,anoFim:a,comprovante:"",observacoes:""};};
+const TIPOS_ACAO=["Cível","Penal","Trabalhista","Previdenciária","Família e sucessões","Juizado Especial","Outros"];
+const DATIVA_VAZIA=()=>{const a=new Date().getFullYear();return{id:genId(),processo:"",juizo:"",tipoAcao:"Cível",cliente:"",dataRecebimento:"",valorBruto:"",irrf:"",mesIni:1,anoIni:a,mesFim:12,anoFim:a,comprovante:"",observacoes:""};};
 function TabDativas({T,dativas,setDativas}){
   const [form,setForm]=useState(null);
   const [editId,setEditId]=useState(null);
@@ -1264,14 +1265,19 @@ function TabDativas({T,dativas,setDativas}){
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:12}}>
             <Fld T={T} label="Processo nº" value={form.processo} onChange={v=>setForm(d=>({...d,processo:v}))}/>
             <Fld T={T} label="Juízo / vara" value={form.juizo} onChange={v=>setForm(d=>({...d,juizo:v}))}/>
+            {campo("Tipo de ação",<select value={form.tipoAcao||""} onChange={e=>setForm(d=>({...d,tipoAcao:e.target.value}))} style={sel}>{["",...TIPOS_ACAO].map(t=><option key={t} value={t}>{t||"— selecione"}</option>)}</select>)}
             <Fld T={T} label="Cliente (assistido)" value={form.cliente} onChange={v=>setForm(d=>({...d,cliente:v}))}/>
             {campo("Data do recebimento (crédito)",<input type="date" value={form.dataRecebimento||""} onChange={e=>setForm(d=>({...d,dataRecebimento:e.target.value}))} style={sel}/>)}
             <Fld T={T} label="Valor bruto R$" value={form.valorBruto} onChange={v=>setForm(d=>({...d,valorBruto:v}))}/>
             <Fld T={T} label="IRRF retido R$" value={form.irrf} onChange={v=>setForm(d=>({...d,irrf:v}))}/>
-            {campo("Competência — mês inicial",<select value={form.mesIni} onChange={e=>setForm(d=>({...d,mesIni:Number(e.target.value)}))} style={sel}>{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>)}
-            {campo("Competência — ano inicial",<select value={form.anoIni} onChange={e=>setForm(d=>({...d,anoIni:Number(e.target.value)}))} style={sel}>{anos.map(a=><option key={a} value={a}>{a}</option>)}</select>)}
-            {campo("Competência — mês final",<select value={form.mesFim} onChange={e=>setForm(d=>({...d,mesFim:Number(e.target.value)}))} style={sel}>{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>)}
-            {campo("Competência — ano final",<select value={form.anoFim} onChange={e=>setForm(d=>({...d,anoFim:Number(e.target.value)}))} style={sel}>{anos.map(a=><option key={a} value={a}>{a}</option>)}</select>)}
+            <div style={{gridColumn:"1/-1",display:"grid",gridTemplateColumns:"2fr 1fr",gap:10}}>
+              {campo("Competência inicial — mês",<select value={form.mesIni} onChange={e=>setForm(d=>({...d,mesIni:Number(e.target.value)}))} style={sel}>{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>)}
+              {campo("Ano",<select value={form.anoIni} onChange={e=>setForm(d=>({...d,anoIni:Number(e.target.value)}))} style={sel}>{anos.map(a=><option key={a} value={a}>{a}</option>)}</select>)}
+            </div>
+            <div style={{gridColumn:"1/-1",display:"grid",gridTemplateColumns:"2fr 1fr",gap:10}}>
+              {campo("Competência final — mês",<select value={form.mesFim} onChange={e=>setForm(d=>({...d,mesFim:Number(e.target.value)}))} style={sel}>{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>)}
+              {campo("Ano",<select value={form.anoFim} onChange={e=>setForm(d=>({...d,anoFim:Number(e.target.value)}))} style={sel}>{anos.map(a=><option key={a} value={a}>{a}</option>)}</select>)}
+            </div>
             <Fld T={T} label="Comprovante / ordem de pagamento nº" value={form.comprovante} onChange={v=>setForm(d=>({...d,comprovante:v}))}/>
             <Fld T={T} label="Observações" value={form.observacoes} onChange={v=>setForm(d=>({...d,observacoes:v}))}/>
           </div>
@@ -1289,10 +1295,11 @@ function TabDativas({T,dativas,setDativas}){
         ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0"}}><Scale size={38} strokeWidth={1.4} style={{margin:"0 auto 12px",display:"block"}}/>Nenhum recebimento de dativa lançado.</div>
         :<div className="tbl-wrap" style={{borderRadius:10,border:`1px solid ${T.border}`}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
-            <thead><tr>{["Processo / cliente","Recebido em","Competência","Bruto","RRA","Ano atual","IRRF","Comprovante",""].map(h=><th key={h} style={{padding:"8px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",textAlign:"left",background:T.card2,borderBottom:`1px solid ${T.border}`}}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Processo / cliente","Tipo","Recebido em","Competência","Bruto","RRA","Ano atual","IRRF","Comprovante",""].map(h=><th key={h} style={{padding:"8px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",textAlign:"left",background:T.card2,borderBottom:`1px solid ${T.border}`}}>{h}</th>)}</tr></thead>
             <tbody>{lista.map(d=>{const c=calcDativa(d);return(
               <tr key={d.id} style={{borderBottom:`1px solid ${T.border}`}}>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.text}}><div style={{fontWeight:600}}>{d.cliente||"—"}</div><div style={{fontSize:11,color:T.muted}}>{d.processo||"sem nº"}{d.juizo?` · ${d.juizo}`:""}</div></td>
+                <td style={{padding:"9px 10px",fontSize:12,color:T.text}}>{d.tipoAcao||"—"}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.text}}>{d.dataRecebimento?d.dataRecebimento.split("-").reverse().join("/"):"—"}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.text}}>{c.valido?`${MFS[c.meses[0].mes-1]}/${c.meses[0].ano} a ${MFS[c.meses[c.n-1].mes-1]}/${c.meses[c.n-1].ano}`:"inválida"}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.text,textAlign:"right"}}>{fmt(c.bruto)}</td>
