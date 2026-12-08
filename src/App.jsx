@@ -360,14 +360,14 @@ function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
 ═══════════════════════════════════════════════════════ */
 const PARCEIROS_INICIAIS=()=>[{id:"parc-talita",nome:"Talita Mayer Bueno",sexo:"F",estadoCivil:"casado",oab:"63.702",telefone:"",email:"",observacoes:"Parceira principal",ativo:true}];
 const EMPTY_PARCEIRO=()=>({id:"parc-"+genId(),nome:"",sexo:"F",estadoCivil:"casado",oab:"",telefone:"",email:"",observacoes:"",ativo:true});
-// Direção da parceria: "enviado por" = cliente cadastrado com origem Parceria/convênio cujo indicador é o parceiro.
-// Não há campo de direção no contrato: a regra usa o cadastro do cliente. Demais contratos com parceiro = "enviado para ele".
+// "Enviado por ele": cliente com origem "Indicação de advogado" cujo advogado indicador é o parceiro.
+// Demais contratos com parceiro entram como "enviado para ele".
 function direcaoParceria(c,parceiro,clientesExtra){
   const cli=clientesExtra.find(x=>(x.nome||"").trim().toLowerCase()===(c.cliente||"").trim().toLowerCase());
-  if(!cli||cli.origem!=="Parceria / convênio")return "para";
+  if(!cli||cli.origem!=="Indicação de advogado")return "para";
   const ind=(cli.indicadoPor||"").trim().toLowerCase();
-  const primeiro=(parceiro.nome||"").trim().split(/\s+/)[0].toLowerCase();
-  return ind&&primeiro&&(ind===(parceiro.nome||"").trim().toLowerCase()||ind.includes(primeiro))?"por":"para";
+  const nome=(parceiro.nome||"").trim().toLowerCase();
+  return ind&&nome&&(ind===nome||ind.includes(nome))?"por":"para";
 }
 function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[]}){
   const [form,setForm]=useState(null);
