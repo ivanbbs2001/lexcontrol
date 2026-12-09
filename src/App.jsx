@@ -930,6 +930,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
         <div style={{flex:1}}/>
         <Btn T={T} variant="secondary" onClick={()=>setView("planilha")}>Ver planilha</Btn>
         <Btn T={T} onClick={()=>{setEditId(null);setForm({...newP(),mes,ano});setShowForm(true);}}>+ Novo Pagamento</Btn>
+        <Btn T={T} onClick={()=>{setEditId(null);setForm({...newP(),mes,ano,tipoReceita:"Consulta avulsa"});setShowForm(true);}}>+ Adicionar receita</Btn>
       </div>
 
       {/* hero summary */}
@@ -968,8 +969,9 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
       {/* form */}
       {showForm&&(
         <div style={{background:T.card,border:`1px solid ${T.border2}`,borderRadius:12,padding:18,marginBottom:16}}>
-          <div style={{fontSize:13,color:T.accent,fontWeight:600,marginBottom:14}}>{editId?"Editar":"+ Novo Pagamento Manual"}</div>
+          <div style={{fontSize:13,color:T.accent,fontWeight:600,marginBottom:14}}>{editId?"Editar":(form.tipoReceita?"+ Nova receita":"+ Novo Pagamento Manual")}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:14}}>
+            {form.tipoReceita!==undefined&&form.tipoReceita!==""&&<div style={{gridColumn:"1/-1"}}><Fld T={T} label="Tipo de receita" value={form.tipoReceita} onChange={v=>setForm(d=>({...d,tipoReceita:v}))} options={[{v:"Consulta avulsa",l:"Consulta avulsa cobrada"},{v:"Outra entrada",l:"Outra entrada"},{v:"Honorário",l:"Honorário"}]}/></div>}
             <Fld T={T} label="Cliente" value={form.cliente} onChange={v=>setForm(d=>({...d,cliente:v}))}/>
             <Fld T={T} label="Advogado" value={form.advogado} onChange={v=>setForm(d=>({...d,advogado:v}))}/>
             <Fld T={T} label="Telefone / WhatsApp" value={form.telefone} onChange={v=>setForm(d=>({...d,telefone:fmtTel(v)}))} ph="(00) 00000-0000"/>
@@ -2527,8 +2529,8 @@ const ClienteLink=({nome,style,children})=>nome&&String(nome).trim()
   :<span>—</span>;
 const semAcento=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 const itensPagamento=(contracts,manual)=>[
-  ...contracts.flatMap(c=>(c.schedule||[]).map(x=>({cliente:c.cliente,desc:x.descricao||"Parcela",mes:x.mes,ano:x.ano,valor:fmtN(x.valor),pago:!!x.pago}))),
-  ...manual.map(p=>({cliente:p.cliente,desc:p.descricao||"Pagamento",mes:p.mes,ano:p.ano,valor:fmtN(p.valor),pago:!!p.pago})),
+  ...contracts.flatMap(c=>(c.schedule||[]).map(x=>{const v=fmtN(x.valor),pct=c.parceiroId?fmtN(c.parceiroPct):0;return{cliente:c.cliente,desc:x.descricao||"Parcela",mes:x.mes,ano:x.ano,valor:v,julia:v*(100-pct)/100,pago:!!x.pago};})),
+  ...manual.map(p=>{const v=fmtN(p.valor),pct=p.temParceria?fmtN(p.percCoAdv):0;return{cliente:p.cliente,desc:p.descricao||"Pagamento",mes:p.mes,ano:p.ano,valor:v,julia:v*(100-pct)/100,pago:!!p.pago,tipoReceita:p.tipoReceita||""};}),
 ].filter(x=>x.mes&&x.ano);
 const contaAtrasos=(contracts,manual)=>{const n=new Date(),cur=n.getFullYear()*12+n.getMonth()+1;return itensPagamento(contracts,manual).filter(x=>!x.pago&&x.ano*12+x.mes<cur).length;};
 
@@ -2679,8 +2681,9 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
   const now=new Date(),mes=now.getMonth()+1,ano=now.getFullYear(),cur=ano*12+mes;
   const itens=itensPagamento(contracts,manual);
   const doMes=itens.filter(x=>x.mes===mes&&x.ano===ano);
-  const recebido=doMes.filter(x=>x.pago).reduce((a,x)=>a+x.valor,0);
-  const aReceber=doMes.filter(x=>!x.pago).reduce((a,x)=>a+x.valor,0);
+  // entradas pela parte da Juliana (desconta o parceiro quando houver)
+  const recebido=doMes.filter(x=>x.pago).reduce((a,x)=>a+x.julia,0);
+  const aReceber=doMes.filter(x=>!x.pago).reduce((a,x)=>a+x.julia,0);
   const custos=costs.filter(c=>c.mes===mes&&c.ano===ano).reduce((a,c)=>a+fmtN(c.valor),0);
   const saldo=recebido-custos;
   const atrasados=itens.filter(x=>!x.pago&&x.ano*12+x.mes<cur).sort((a,b)=>(a.ano*12+a.mes)-(b.ano*12+b.mes));
@@ -2716,8 +2719,8 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
       </div>
 
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:14,marginBottom:14}}>
-        <Kpi label="Recebido no mês" valor={fmt(recebido)} cor={T.successText} icon={TrendingUp}/>
-        <Kpi label="A receber no mês" valor={fmt(aReceber)} cor={T.warnText} icon={CalendarClock}/>
+        <Kpi label="Recebido no mês (sua parte)" valor={fmt(recebido)} cor={T.successText} icon={TrendingUp}/>
+        <Kpi label="A receber no mês (sua parte)" valor={fmt(aReceber)} cor={T.warnText} icon={CalendarClock}/>
         <Kpi label="Custos do mês" valor={fmt(custos)} cor={T.dangerText} icon={TrendingDown}/>
         <Kpi label="Saldo do mês" valor={fmt(saldo)} cor={saldo<0?T.dangerText:T.successText} icon={Wallet}/>
       </div>
