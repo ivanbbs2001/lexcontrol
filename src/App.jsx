@@ -10,7 +10,7 @@ import {mensagemDoDia} from "./mensagens";
 import {MODELOS_CONTRATO,MODELOS_PROCURACAO,num} from "./docConfig";
 import {runAutoBackup,listBackups,backupPayload} from "./backup";
 import {mergeDoc,normalizarDoc,J} from "./sync";
-import {calcDativa,processosDe} from "./dativa";
+import {calcDativa,processosDe,anoDeData} from "./dativa";
 
 /* ═══════════════════════════════════════════════════════
    THEMES
@@ -1242,12 +1242,14 @@ function CostsTab({T,contracts,manual,costs,setCosts}){
 // ─── Dativos: honorários de advogado dativo (pagos pelo Estado) ───
 const valorBR=v=>{let t=String(v??"").trim();if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");const n=parseFloat(t);return isNaN(n)?0:n;};
 const procNorm=s=>String(s??"").replace(/\D/g,"");
-const DATIVA_VAZIA=()=>({id:genId(),v2:true,tipo:"Administrativo",processos:[],juizo:"",dataRecebimento:"",rraMeses:"0",valorBruto:"",irrf:"",irpfPago:false,irpfValor:"",observacoes:""});
+const PAGADOR_PADRAO={nome:"Estado do Paraná",cnpj:"76.416.940/0001-28"};
+const DATIVA_VAZIA=()=>({id:genId(),v2:true,tipo:"Administrativo",processos:[],juizo:"",dataRecebimento:"",rraMeses:"",pagadorNome:PAGADOR_PADRAO.nome,pagadorCnpj:PAGADOR_PADRAO.cnpj,valorBruto:"",irrf:"",irpfPago:false,irpfValor:"",observacoes:""});
 // Monta o registro a partir do formulário (texto → números, lista de processos limpa).
 function montarDativa(f){
   const processos=(f.processos||[]).map(p=>String(p).trim()).filter(Boolean);
   return {...f,v2:true,tipo:f.tipo||"Administrativo",processos,processo:processos[0]||"",
     juizo:f.tipo==="Judicial"?String(f.juizo||"").trim():"",
+    pagadorNome:String(f.pagadorNome||"").trim(),pagadorCnpj:String(f.pagadorCnpj||"").trim(),
     rraMeses:Math.max(0,Math.floor(valorBR(f.rraMeses))),
     valorBruto:valorBR(f.valorBruto),irrf:valorBR(f.irrf),
     irpfPago:!!f.irpfPago,irpfValor:f.irpfPago?valorBR(f.irpfValor):0,
@@ -1268,15 +1270,20 @@ function TabDativas({T,dativas,setDativas,contracts=[],manual=[]}){
   const [form,setForm]=useState(null);
   const [editId,setEditId]=useState(null);
   const [procInput,setProcInput]=useState("");
+  const anoAtual=new Date().getFullYear();
+  const [anoFiltro,setAnoFiltro]=useState(anoAtual);
   const calc=form?calcDativa(montarDativa(form)):null;
   const avisos=form?(form.processos||[]).map(p=>{const h=acharProcessoEmUso(p,{contracts,manual,dativas,ignorarId:editId});return h?{p,h}:null;}).filter(Boolean):[];
-  const lista=[...dativas].sort((a,b)=>String(b.dataRecebimento||"").localeCompare(String(a.dataRecebimento||"")));
-  const tot=dativas.reduce((acc,d)=>{const c=calcDativa(d);acc.bruto+=c.bruto;acc.rra+=c.rra;acc.atual+=c.anoAtual;acc.irrf+=Number(d.irrf)||0;acc.irpf+=d.irpfPago?Number(d.irpfValor)||0:0;return acc;},{bruto:0,rra:0,atual:0,irrf:0,irpf:0});
+  const doAno=dativas.filter(d=>anoDeData(d.dataRecebimento)===anoFiltro);
+  const anosOpc=[...new Set([anoAtual,anoAtual-1,anoAtual-2,anoAtual-3,...dativas.map(d=>anoDeData(d.dataRecebimento)).filter(Boolean)])].sort((a,b)=>b-a);
+  const lista=[...doAno].sort((a,b)=>String(b.dataRecebimento||"").localeCompare(String(a.dataRecebimento||"")));
+  const tot=doAno.reduce((acc,d)=>{const c=calcDativa(d);acc.bruto+=c.bruto;acc.rra+=c.rra;acc.atual+=c.anoAtual;acc.irrf+=Number(d.irrf)||0;acc.irpf+=d.irpfPago?Number(d.irpfValor)||0:0;return acc;},{bruto:0,rra:0,atual:0,irrf:0,irpf:0});
   function abrirNovo(){setEditId(null);setProcInput("");setForm(DATIVA_VAZIA());}
   function abrirEdicao(d){
     setEditId(d.id);setProcInput("");
     setForm({...d,v2:true,tipo:d.tipo||"Administrativo",processos:processosDe(d),juizo:d.juizo||"",
-      rraMeses:String(d.v2?(d.rraMeses||0):calcDativa(d).rraMeses),
+      rraMeses:String(d.v2?(d.rraMeses||""):calcDativa(d).rraMeses),
+      pagadorNome:d.pagadorNome??PAGADOR_PADRAO.nome,pagadorCnpj:d.pagadorCnpj??PAGADOR_PADRAO.cnpj,
       valorBruto:String(d.valorBruto??""),irrf:String(d.irrf??""),irpfPago:!!d.irpfPago,irpfValor:String(d.irpfValor??""),observacoes:d.observacoes||""});
   }
   function addProc(){
@@ -1291,6 +1298,15 @@ function TabDativas({T,dativas,setDativas,contracts=[],manual=[]}){
     else setDativas(p=>[...p,reg]);
     setForm(null);setEditId(null);setProcInput("");
   }
+  function exportarCSV(){
+    const q=v=>'"'+String(v??"").replace(/"/g,'""')+'"';
+    const br=v=>Number(v||0).toFixed(2).replace(".",",");
+    const linhas=[["Pagador","CNPJ do pagador","Data do recebimento","Mês do recebimento","Processos","Tipo","Rendimentos (bruto)","Meses a que se refere","Total RRA","IRRF retido","IRPF pago","Observações"].map(q).join(";")];
+    lista.forEach(d=>{const c=calcDativa(d);const dt=d.dataRecebimento||"";const mes=dt?MFL[Number(dt.slice(5,7))-1]:"";
+      linhas.push([d.pagadorNome??PAGADOR_PADRAO.nome,d.pagadorCnpj??PAGADOR_PADRAO.cnpj,dt.split("-").reverse().join("/"),mes,processosDe(d).join(", "),d.tipo||"",br(c.bruto),c.rraMeses,br(c.rra),br(d.irrf),d.irpfPago?br(d.irpfValor):"",d.observacoes||""].map(q).join(";"));});
+    const blob=new Blob(["\uFEFF"+linhas.join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`dativos-rra-${anoFiltro}.csv`;document.body.appendChild(a);a.click();a.remove();
+  }
   async function remover(id){if(!await askConfirm("Excluir este recebimento de dativo?"))return;setDativas(p=>p.filter(d=>d.id!==id));}
   const card=(label,val,cor)=>(
     <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:12,padding:"14px 16px",textAlign:"center"}}>
@@ -1304,17 +1320,19 @@ function TabDativas({T,dativas,setDativas,contracts=[],manual=[]}){
       <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:16,flexWrap:"wrap"}}>
         <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:20,fontWeight:600,color:T.strong}}>Dativos</div>
         <div style={{flex:1}}/>
+        <select value={anoFiltro} onChange={e=>setAnoFiltro(Number(e.target.value))} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:8,padding:"7px 10px",color:T.text,fontSize:13}}>{anosOpc.map(a=><option key={a} value={a}>{a}</option>)}</select>
+        <Btn T={T} variant="secondary" onClick={exportarCSV}>Exportar CSV (RRA)</Btn>
         <Btn T={T} onClick={abrirNovo}>+ Novo recebimento</Btn>
       </div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginBottom:16}}>
         {card("Total recebido",tot.bruto)}
-        {card("RRA (anos anteriores)",tot.rra,"#b45309")}
+        {card("Total RRA",tot.rra,"#b45309")}
         {card("Ano do recebimento",tot.atual)}
         {card("IRRF retido",tot.irrf,T.muted)}
         {card("IRPF pago",tot.irpf,"#047857")}
       </div>
       <div style={{fontSize:11,color:T.muted,marginBottom:12,lineHeight:1.5}}>
-        RRA: valor referente a trabalho de anos-calendário anteriores ao ano do recebimento. Informe os meses a que se refere; o valor bruto desse recebimento é considerado RRA. Confirme o cálculo do imposto com o contador.
+        Todo recebimento de dativo entra como RRA (rendimentos recebidos acumuladamente). Informe a quantos meses ele se refere. O IRRF e o imposto final são conferidos pelo contador.
       </div>
 
       {form&&(
@@ -1323,7 +1341,9 @@ function TabDativas({T,dativas,setDativas,contracts=[],manual=[]}){
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:10,marginBottom:12}}>
             {campo("Tipo de recebimento",<select value={form.tipo} onChange={e=>setForm(d=>({...d,tipo:e.target.value}))} style={sel}>{["Administrativo","Judicial"].map(t=><option key={t} value={t}>{t}</option>)}</select>)}
             {campo("Data do recebimento (crédito)",<input type="date" value={form.dataRecebimento||""} onChange={e=>setForm(d=>({...d,dataRecebimento:e.target.value}))} style={sel}/>)}
-            {campo("RRA — meses a que se refere (0 = não é RRA)",<input type="number" min="0" step="1" value={form.rraMeses} onChange={e=>setForm(d=>({...d,rraMeses:e.target.value}))} style={sel}/>)}
+            {campo("Meses a que se refere",<input type="number" min="1" step="1" value={form.rraMeses} onChange={e=>setForm(d=>({...d,rraMeses:e.target.value}))} style={sel}/>)}
+            <Fld T={T} label="Pagador (fonte pagadora)" value={form.pagadorNome} onChange={v=>setForm(d=>({...d,pagadorNome:v}))}/>
+            <Fld T={T} label="CNPJ do pagador" value={form.pagadorCnpj} onChange={v=>setForm(d=>({...d,pagadorCnpj:v}))}/>
             <div style={{gridColumn:"1/-1"}}>
               {campo(`Processos a que se refere${form.tipo==="Judicial"?" (obrigatório)":""} — digite e tecle Enter`,
                 <div style={{display:"flex",flexWrap:"wrap",gap:6,alignItems:"center",background:T.inp,border:`1px solid ${T.border2}`,borderRadius:8,padding:"6px 8px"}}>
@@ -1350,7 +1370,7 @@ function TabDativas({T,dativas,setDativas,contracts=[],manual=[]}){
           )}
           {calc&&(calc.valido
             ?<div style={{fontSize:12,color:T.text,background:T.card2,borderRadius:8,padding:"10px 12px",marginBottom:12,lineHeight:1.6}}>
-               {fmt(calc.rra)} em RRA{calc.rraMeses>0?` (${calc.rraMeses} ${calc.rraMeses===1?"mês":"meses"})`:""} · {fmt(calc.anoAtual)} do ano do recebimento
+               RRA de {fmt(calc.rra)} referente a {calc.rraMeses} {calc.rraMeses===1?"mês":"meses"}
              </div>
             :<div style={{fontSize:12,color:T.dangerText,marginBottom:12}}>{calc.erro}</div>)}
           <div style={{display:"flex",gap:8}}><Btn T={T} variant="secondary" onClick={()=>{setForm(null);setEditId(null);setProcInput("");}}>Cancelar</Btn><Btn T={T} onClick={salvar}>Salvar</Btn></div>
@@ -1361,16 +1381,15 @@ function TabDativas({T,dativas,setDativas,contracts=[],manual=[]}){
         ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0"}}><Scale size={38} strokeWidth={1.4} style={{margin:"0 auto 12px",display:"block"}}/>Nenhum recebimento de dativo lançado.</div>
         :<div className="tbl-wrap" style={{borderRadius:10,border:`1px solid ${T.border}`}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
-            <thead><tr>{["Tipo","Processos","Recebido em","Bruto","RRA (meses)","RRA R$","Ano atual","IRRF","IRPF pago","Observações",""].map(h=><th key={h} style={{padding:"8px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",textAlign:"left",background:T.card2,borderBottom:`1px solid ${T.border}`}}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Pagador","Processos","Recebido em","Rendimento bruto","Meses a que se refere","Total RRA","IRRF retido","IRPF pago","Observações",""].map(h=><th key={h} style={{padding:"8px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",textAlign:"left",background:T.card2,borderBottom:`1px solid ${T.border}`}}>{h}</th>)}</tr></thead>
             <tbody>{lista.map(d=>{const c=calcDativa(d);const procs=processosDe(d);return(
               <tr key={d.id} style={{borderBottom:`1px solid ${T.border}`}}>
-                <td style={{padding:"9px 10px",fontSize:12,color:T.text}}><div>{d.v2?(d.tipo||"Administrativo"):"—"}</div>{d.juizo&&<div style={{fontSize:11,color:T.muted}}>{d.juizo}</div>}</td>
-                <td style={{padding:"9px 10px",fontSize:12,color:T.text}}>{procs.length?procs.join(", "):<span style={{color:T.muted}}>sem nº</span>}</td>
+                <td style={{padding:"9px 10px",fontSize:12,color:T.text}}><div>{d.pagadorNome??PAGADOR_PADRAO.nome}</div><div style={{fontSize:11,color:T.muted}}>{d.pagadorCnpj??PAGADOR_PADRAO.cnpj}</div></td>
+                <td style={{padding:"9px 10px",fontSize:12,color:T.text}}><div>{procs.length?procs.join(", "):<span style={{color:T.muted}}>sem nº</span>}</div>{d.tipo==="Judicial"&&<div style={{fontSize:11,color:T.muted}}>Judicial{d.juizo?` · ${d.juizo}`:""}</div>}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.text}}>{d.dataRecebimento?d.dataRecebimento.split("-").reverse().join("/"):"—"}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.text,textAlign:"right"}}>{fmt(c.bruto)}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.text,textAlign:"right"}}>{c.rraMeses>0?`${c.rraMeses} ${c.rraMeses===1?"mês":"meses"}`:"—"}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:"#b45309",textAlign:"right"}}>{fmt(c.rra)}</td>
-                <td style={{padding:"9px 10px",fontSize:12,color:T.text,textAlign:"right"}}>{fmt(c.anoAtual)}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.muted,textAlign:"right"}}>{fmt(Number(d.irrf)||0)}</td>
                 <td style={{padding:"9px 10px",fontSize:12,textAlign:"right",color:d.irpfPago?"#047857":T.warnText}}>{d.irpfPago?fmt(Number(d.irpfValor)||0):"não pago"}</td>
                 <td style={{padding:"9px 10px",fontSize:11,color:T.muted}}>{d.observacoes||"—"}</td>

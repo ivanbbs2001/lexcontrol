@@ -1,5 +1,5 @@
 // Honorários de advogado dativo.
-// Registros novos (v2): informa-se o nº de meses de RRA; se > 0, o valor bruto é tratado como RRA.
+// Registros novos (v2): todo recebimento é RRA; informa-se a quantos meses se refere.
 // Registros antigos (sem v2): rateio por mês de competência e separação RRA (art. 12-A, Lei 7.713/88).
 // RRA = parte do valor referente a anos-calendário anteriores ao ano do recebimento.
 
@@ -32,10 +32,11 @@ const centavos = v => Math.round(v * 100) / 100;
 function calcV2(d) {
   const bruto = centavos(Number(d.valorBruto) || 0);
   const rraMeses = Math.max(0, Math.floor(Number(d.rraMeses) || 0));
-  const rra = rraMeses > 0 ? bruto : 0;
+  const rra = bruto; // todo dativo entra como RRA
   let erro = null;
   if (!anoDeData(d.dataRecebimento)) erro = "Informe a data do recebimento.";
   else if (!(bruto > 0)) erro = "Informe o valor bruto.";
+  else if (rraMeses < 1) erro = "Informe a quantos meses o recebimento se refere.";
   else if (d.tipo === "Judicial" && (!String(d.juizo || "").trim() || !processosDe(d).length)) erro = "Recebimento judicial exige número do processo e vara.";
   return { meses: [], rateio: [], n: rraMeses, bruto, rra, anoAtual: centavos(bruto - rra), rraMeses, valido: !erro, erro };
 }
