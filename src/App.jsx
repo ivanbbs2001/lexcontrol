@@ -763,7 +763,7 @@ function PlanilhaPag({T,contracts,setContracts,manual,setManual,parceiros,mes,se
   const percC=c=>(c.parceiroId?fmtN(c.parceiroPct):0);
   const rows=[
     ...contracts.flatMap(c=>(c.schedule||[]).map(s=>({k:"s"+s.id,t:"s",cid:c.id,id:s.id,mes:s.mes,ano:s.ano,dia:s.dia,av:s.avisoEm,cliente:c.cliente,tel:c.telefone,parc:nomeParc(c),valor:fmtN(s.valor),perc:percC(c),pago:!!s.pago,dp:s.dataPgto,desc:s.descricao}))),
-    ...manual.map(p=>({k:"m"+p.id,t:"m",id:p.id,mes:p.mes,ano:p.ano,dia:p.dia,av:p.avisoEm,cliente:p.cliente,tel:p.telefone,parc:p.temParceria?(p.coAdvogado||""):"",valor:fmtN(p.valor),perc:p.temParceria?fmtN(p.percCoAdv):0,pago:!!p.pago,dp:p.dataPgto,desc:p.descricao}))
+    ...manual.filter(p=>!p.tipoReceita).map(p=>({k:"m"+p.id,t:"m",id:p.id,mes:p.mes,ano:p.ano,dia:p.dia,av:p.avisoEm,cliente:p.cliente,tel:p.telefone,parc:p.temParceria?(p.coAdvogado||""):"",valor:fmtN(p.valor),perc:p.temParceria?fmtN(p.percCoAdv):0,pago:!!p.pago,dp:p.dataPgto,desc:p.descricao}))
   ];
   const ym=r=>r.ano*12+r.mes;
   const ord=(a,b)=>ym(a)-ym(b)||(a.dia||99)-(b.dia||99)||a.cliente.localeCompare(b.cliente);
@@ -884,20 +884,21 @@ function PlanilhaPag({T,contracts,setContracts,manual,setManual,parceiros,mes,se
     </div>
   );
 }
-function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
+function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo="pagamentos"}){
+  const isRec=modo==="receitas";
   const now=new Date();
   const [mes,setMes]=useState(now.getMonth()+1);const [ano,setAno]=useState(now.getFullYear());
   const [showForm,setShowForm]=useState(false);const [form,setForm]=useState(newP());const [editId,setEditId]=useState(null);
-  const [view,setView]=useState("planilha");
+  const [view,setView]=useState(isRec?"lista":"planilha");
   const years=Array.from({length:6},(_,i)=>now.getFullYear()-2+i);
 
-  const schedE=contracts.flatMap(c=>(c.schedule||[]).filter(s=>s.mes===mes&&s.ano===ano).map(s=>({...s,_t:"s",contrato:c})));
-  const manE=manual.filter(p=>p.mes===mes&&p.ano===ano).map(p=>({...p,_t:"m"}));
+  const schedE=isRec?[]:contracts.flatMap(c=>(c.schedule||[]).filter(s=>s.mes===mes&&s.ano===ano).map(s=>({...s,_t:"s",contrato:c})));
+  const manE=manual.filter(p=>(isRec?!!p.tipoReceita:!p.tipoReceita)&&p.mes===mes&&p.ano===ano).map(p=>({...p,_t:"m"}));
   const all=[...schedE,...manE];
   const totE=all.reduce((s,e)=>s+fmtN(e.valor),0);
   const totR=all.filter(e=>e.pago).reduce((s,e)=>s+fmtN(e.valor),0);
   const pct=totE>0?Math.round(totR/totE*100):0;
-  const noSch=contracts.filter(c=>c.status==="em_pagamento"&&!(c.schedule||[]).some(s=>s.mes===mes&&s.ano===ano));
+  const noSch=isRec?[]:contracts.filter(c=>c.status==="em_pagamento"&&!(c.schedule||[]).some(s=>s.mes===mes&&s.ano===ano));
 
   function togS(cid,sid){setContracts(p=>p.map(c=>c.id===cid?{...c,schedule:c.schedule.map(s=>s.id===sid?{...s,pago:!s.pago}:s)}:c));}
   function togM(id){setManual(p=>p.map(x=>x.id===id?{...x,pago:!x.pago}:x));}
@@ -913,7 +914,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
   // Group by area for summary
   const byArea={};all.forEach(e=>{const a=e._t==="s"?e.contrato.areaAtuacao:e.areaAtuacao;if(!byArea[a])byArea[a]={total:0,recebido:0};byArea[a].total+=fmtN(e.valor);if(e.pago)byArea[a].recebido+=fmtN(e.valor);});
 
-  if(view==="planilha")return <PlanilhaPag T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros} mes={mes} setMes={setMes} ano={ano} setAno={setAno} onLista={()=>setView("lista")}/>;
+  if(view==="planilha"&&!isRec)return <PlanilhaPag T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros} mes={mes} setMes={setMes} ano={ano} setAno={setAno} onLista={()=>setView("lista")}/>;
   return(
     <div>
       {/* header */}
@@ -928,11 +929,15 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
           <button className="bhov nav-arrow" onClick={()=>setAno(a=>a+1)} style={{background:T.card2,border:"none",fontSize:16,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>›</button>
         </div>
         <div style={{flex:1}}/>
-        <Btn T={T} variant="secondary" onClick={()=>setView("planilha")}>Ver planilha</Btn>
-        <Btn T={T} onClick={()=>{setEditId(null);setForm({...newP(),mes,ano});setShowForm(true);}}>+ Novo Pagamento</Btn>
-        <Btn T={T} onClick={()=>{setEditId(null);setForm({...newP(),mes,ano,tipoReceita:"Consulta avulsa"});setShowForm(true);}}>+ Adicionar receita</Btn>
+        {isRec
+          ?<Btn T={T} onClick={()=>{setEditId(null);setForm({...newP(),mes,ano,tipoReceita:"Consulta avulsa"});setShowForm(true);}}>+ Adicionar receita</Btn>
+          :<>
+            <Btn T={T} variant="secondary" onClick={()=>setView("planilha")}>Ver planilha</Btn>
+            <Btn T={T} onClick={()=>{setEditId(null);setForm({...newP(),mes,ano});setShowForm(true);}}>+ Novo Pagamento</Btn>
+          </>}
       </div>
 
+      {isRec&&<div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:20,fontWeight:600,color:T.strong,marginBottom:12}}>Receitas — consultas avulsas e outras entradas</div>}
       {/* hero summary */}
       <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:14,padding:"20px 24px",marginBottom:16,display:"flex",gap:24,flexWrap:"wrap",alignItems:"center"}}>
         <div style={{flex:"0 0 auto"}}>
@@ -1237,18 +1242,18 @@ function CostsTab({T,contracts,manual,costs,setCosts}){
 // ─── Dativas: honorários de advogado dativo (pagos pelo Estado) ───
 const valorBR=v=>{let t=String(v??"").trim();if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");const n=parseFloat(t);return isNaN(n)?0:n;};
 const TIPOS_ACAO=["Cível","Penal","Trabalhista","Previdenciária","Família e sucessões","Juizado Especial","Outros"];
-const DATIVA_VAZIA=()=>{const a=new Date().getFullYear();return{id:genId(),processo:"",juizo:"",tipoAcao:"Cível",cliente:"",dataRecebimento:"",valorBruto:"",irrf:"",mesIni:1,anoIni:a,mesFim:12,anoFim:a,comprovante:"",observacoes:""};};
+const DATIVA_VAZIA=()=>{const a=new Date().getFullYear();return{id:genId(),processo:"",juizo:"",tipoAcao:"Cível",cliente:"",dataRecebimento:"",valorBruto:"",irrf:"",irpfPago:false,irpfValor:"",mesIni:1,anoIni:a,mesFim:12,anoFim:a,comprovante:"",observacoes:""};};
 function TabDativas({T,dativas,setDativas}){
   const [form,setForm]=useState(null);
   const [editId,setEditId]=useState(null);
-  const numF=f=>({...f,valorBruto:valorBR(f.valorBruto),irrf:valorBR(f.irrf)});
+  const numF=f=>({...f,valorBruto:valorBR(f.valorBruto),irrf:valorBR(f.irrf),irpfValor:f.irpfPago?valorBR(f.irpfValor):0});
   const calc=form?calcDativa(numF(form)):null;
   const lista=[...dativas].sort((a,b)=>String(b.dataRecebimento||"").localeCompare(String(a.dataRecebimento||"")));
-  const tot=dativas.reduce((acc,d)=>{const c=calcDativa(d);acc.bruto+=c.bruto;acc.rra+=c.rra;acc.atual+=c.anoAtual;acc.irrf+=Number(d.irrf)||0;return acc;},{bruto:0,rra:0,atual:0,irrf:0});
+  const tot=dativas.reduce((acc,d)=>{const c=calcDativa(d);acc.bruto+=c.bruto;acc.rra+=c.rra;acc.atual+=c.anoAtual;acc.irrf+=Number(d.irrf)||0;acc.irpf+=d.irpfPago?Number(d.irpfValor)||0:0;return acc;},{bruto:0,rra:0,atual:0,irrf:0,irpf:0});
   const ano=new Date().getFullYear();
   const anos=Array.from({length:6},(_,i)=>ano-3+i);
   function abrirNovo(){setEditId(null);setForm(DATIVA_VAZIA());}
-  function abrirEdicao(d){setEditId(d.id);setForm({...d,valorBruto:String(d.valorBruto??""),irrf:String(d.irrf??"")});}
+  function abrirEdicao(d){setEditId(d.id);setForm({...d,valorBruto:String(d.valorBruto??""),irrf:String(d.irrf??""),irpfPago:!!d.irpfPago,irpfValor:String(d.irpfValor??"")});}
   function salvar(){
     if(!form||!calc||!calc.valido)return;
     const reg={...numF(form),processo:form.processo.trim(),cliente:form.cliente.trim()};
@@ -1268,7 +1273,7 @@ function TabDativas({T,dativas,setDativas}){
   return(
     <div>
       <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:16,flexWrap:"wrap"}}>
-        <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:20,fontWeight:600,color:T.strong}}>Dativas</div>
+        <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:20,fontWeight:600,color:T.strong}}>Dativos</div>
         <div style={{flex:1}}/>
         <Btn T={T} onClick={abrirNovo}>+ Novo recebimento</Btn>
       </div>
@@ -1277,6 +1282,7 @@ function TabDativas({T,dativas,setDativas}){
         {card("Anos anteriores (RRA)",tot.rra,"#b45309")}
         {card("Ano do recebimento",tot.atual)}
         {card("IRRF retido",tot.irrf,T.muted)}
+        {card("IRPF pago",tot.irpf,"#047857")}
       </div>
       <div style={{fontSize:11,color:T.muted,marginBottom:12,lineHeight:1.5}}>
         RRA: parte do valor referente a trabalho de anos-calendário anteriores ao ano do recebimento. O valor é rateado pelos meses de competência. Confirme o cálculo do imposto com o contador.
@@ -1293,6 +1299,13 @@ function TabDativas({T,dativas,setDativas}){
             {campo("Data do recebimento (crédito)",<input type="date" value={form.dataRecebimento||""} onChange={e=>setForm(d=>({...d,dataRecebimento:e.target.value}))} style={sel}/>)}
             <Fld T={T} label="Valor bruto R$" value={form.valorBruto} onChange={v=>setForm(d=>({...d,valorBruto:v}))}/>
             <Fld T={T} label="IRRF retido R$" value={form.irrf} onChange={v=>setForm(d=>({...d,irrf:v}))}/>
+            <div style={{gridColumn:"1/-1",display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+              <label style={{display:"flex",gap:8,alignItems:"center",cursor:"pointer",padding:"8px 12px",background:T.card2,borderRadius:8,border:`1px solid ${T.border}`}}>
+                <input type="checkbox" checked={!!form.irpfPago} onChange={e=>setForm(d=>({...d,irpfPago:e.target.checked,irpfValor:e.target.checked?d.irpfValor:""}))} style={{accentColor:T.accent,width:16,height:16,cursor:"pointer"}}/>
+                <span style={{fontSize:12,color:T.text,fontWeight:500}}>IRPF deste valor já foi pago</span>
+              </label>
+              {form.irpfPago&&<div style={{width:200}}><Fld T={T} label="Valor do IRPF pago R$" value={form.irpfValor} onChange={v=>setForm(d=>({...d,irpfValor:v}))}/></div>}
+            </div>
             <div style={{gridColumn:"1/-1",display:"grid",gridTemplateColumns:"2fr 1fr",gap:10}}>
               {campo("Competência inicial — mês",<select value={form.mesIni} onChange={e=>setForm(d=>({...d,mesIni:Number(e.target.value)}))} style={sel}>{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>)}
               {campo("Ano",<select value={form.anoIni} onChange={e=>setForm(d=>({...d,anoIni:Number(e.target.value)}))} style={sel}>{anos.map(a=><option key={a} value={a}>{a}</option>)}</select>)}
@@ -1318,7 +1331,7 @@ function TabDativas({T,dativas,setDativas}){
         ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0"}}><Scale size={38} strokeWidth={1.4} style={{margin:"0 auto 12px",display:"block"}}/>Nenhum recebimento de dativa lançado.</div>
         :<div className="tbl-wrap" style={{borderRadius:10,border:`1px solid ${T.border}`}}>
           <table style={{width:"100%",borderCollapse:"collapse"}}>
-            <thead><tr>{["Processo / cliente","Tipo","Recebido em","Competência","Bruto","RRA","Ano atual","IRRF","Comprovante",""].map(h=><th key={h} style={{padding:"8px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",textAlign:"left",background:T.card2,borderBottom:`1px solid ${T.border}`}}>{h}</th>)}</tr></thead>
+            <thead><tr>{["Processo / cliente","Tipo","Recebido em","Competência","Bruto","RRA","Ano atual","IRRF","IRPF pago","Comprovante",""].map(h=><th key={h} style={{padding:"8px 10px",fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",textAlign:"left",background:T.card2,borderBottom:`1px solid ${T.border}`}}>{h}</th>)}</tr></thead>
             <tbody>{lista.map(d=>{const c=calcDativa(d);return(
               <tr key={d.id} style={{borderBottom:`1px solid ${T.border}`}}>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.text}}><div style={{fontWeight:600}}>{d.cliente||"—"}</div><div style={{fontSize:11,color:T.muted}}>{d.processo||"sem nº"}{d.juizo?` · ${d.juizo}`:""}</div></td>
@@ -1329,6 +1342,7 @@ function TabDativas({T,dativas,setDativas}){
                 <td style={{padding:"9px 10px",fontSize:12,color:"#b45309",textAlign:"right"}}>{fmt(c.rra)}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.text,textAlign:"right"}}>{fmt(c.anoAtual)}</td>
                 <td style={{padding:"9px 10px",fontSize:12,color:T.muted,textAlign:"right"}}>{fmt(Number(d.irrf)||0)}</td>
+                <td style={{padding:"9px 10px",fontSize:12,textAlign:"right",color:d.irpfPago?"#047857":T.warnText}}>{d.irpfPago?fmt(Number(d.irpfValor)||0):"não pago"}</td>
                 <td style={{padding:"9px 10px",fontSize:11,color:T.muted}}>{d.comprovante||"—"}</td>
                 <td style={{padding:"9px 10px",whiteSpace:"nowrap"}}><button onClick={()=>abrirEdicao(d)} style={{background:"none",border:"none",cursor:"pointer",color:T.accent,fontSize:12,marginRight:8}}>Editar</button><button onClick={()=>remover(d.id)} style={{background:"none",border:"none",cursor:"pointer",color:T.dangerText,fontSize:12}}>Excluir</button></td>
               </tr>);})}</tbody>
@@ -2943,7 +2957,8 @@ function App(){
     {id:"inicio",label:"Início",icon:LayoutDashboard},
     {id:"contratos",label:"Contratos",icon:FileText},
     {id:"pagamentos",label:"Pagamentos",icon:Wallet},
-    {id:"dativas",label:"Dativas",icon:Scale},
+    {id:"receitas",label:"Receitas",icon:CircleDollarSign},
+    {id:"dativas",label:"Dativos",icon:Scale},
     {id:"contador",label:"Contador",icon:FileCheck},
     {id:"custos",label:"Custos",icon:Building2},
     {id:"clientes",label:"Clientes",icon:Users},
@@ -3036,6 +3051,7 @@ function App(){
           :tab==="audiencias"   ?<TabAudiencias T={T} audiencias={audiencias} setAudiencias={setAudiencias} contracts={contracts} manual={manual} clientesExtra={clientesExtra}/>
           :tab==="contratos"    ?<TabContratos T={T} contracts={contracts} setContracts={setContracts} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} parceiros={parceiros}/>
           :tab==="pagamentos"   ?<TabPagamentos T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros}/>
+          :tab==="receitas"    ?<TabPagamentos modo="receitas" T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros}/>
           :tab==="dativas"     ?<TabDativas T={T} dativas={dativas} setDativas={setDativas}/>
           :tab==="contador"    ?<TabContador T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} dativas={dativas} setDativas={setDativas} costs={costs} setCosts={setCosts}/>
           :tab==="custos"       ?<CostsTab T={T} contracts={contracts} manual={manual} costs={costs} setCosts={setCosts}/>
