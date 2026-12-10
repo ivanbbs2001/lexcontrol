@@ -2740,6 +2740,19 @@ function GraficoDozeMeses({T,contracts,manual,costs}){
 }
 
 /* ═══ PAINEL INICIAL ═══ */
+// ─── Festa da Juliana: só na página inicial, de 12 a 21 de março (5 dias antes e 4 depois do dia 17) ───
+function dentroFestaJuliana(d){const y=d.getFullYear();return d>=new Date(y,2,12)&&d<new Date(y,2,22);}
+function FestaJuliana({T}){
+  const cores=["#f472b6","#fbbf24","#86efac","#93c5fd","#c4b5fd","#fb7185"];
+  const pecas=Array.from({length:26},(_,i)=>({l:(i*37)%100,c:cores[i%cores.length],d:(i%7)*0.6,t:4+(i%5)}));
+  return(
+    <div style={{position:"relative",overflow:"hidden",borderRadius:14,padding:"18px 22px",marginBottom:16,background:"linear-gradient(90deg,#f9a8d4,#fcd34d 55%,#a7f3d0)",color:"#4a1640",boxShadow:"0 6px 18px rgba(176,58,126,.25)"}}>
+      <style>{`@keyframes juCai{from{transform:translateY(-20px) rotate(0)}to{transform:translateY(120px) rotate(540deg)}}`}</style>
+      <div style={{position:"absolute",top:0,left:0,right:0,height:8,background:"repeating-linear-gradient(90deg,#f472b6 0 18px,#fcd34d 18px 36px,#86efac 36px 54px,#93c5fd 54px 72px)"}}/>
+      {pecas.map((p,i)=><span key={i} style={{position:"absolute",top:0,left:p.l+"%",width:8,height:13,borderRadius:2,background:p.c,opacity:.85,animation:`juCai ${p.t}s linear ${p.d}s infinite`,pointerEvents:"none"}}/>)}
+      <div style={{position:"relative",textAlign:"center",fontFamily:"var(--font-display)",fontSize:26,fontWeight:700}}>🎉 Feliz aniversário, JUUUUU! 🎂</div>
+    </div>);
+}
 function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,setTab}){
   const now=new Date(),mes=now.getMonth()+1,ano=now.getFullYear(),cur=ano*12+mes;
   const itens=itensPagamento(contracts,manual);
@@ -2774,6 +2787,7 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
 
   return(
     <div>
+      {dentroFestaJuliana(now)&&<FestaJuliana T={T}/>}
       <div style={{marginBottom:20}}>
         {(()=>{const m=mensagemDoDia();return(<div style={{margin:"14px auto 4px",maxWidth:820,padding:"0 8px"}}>
           <div style={{fontStyle:"italic",color:T.muted,fontSize:16,lineHeight:1.5,fontFamily:"var(--font-display)",textAlign:"center"}}>“{m.t}”</div>
