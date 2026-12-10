@@ -2716,18 +2716,18 @@ function FichaCliente({T,nome,contracts,manual,clientesExtra,audiencias,contatos
   );
 }
 
-/* ═══ GRÁFICO DO PAINEL (últimos 6 meses) ═══ */
-function GraficoSeisMeses({T,contracts,manual,costs}){
+/* ═══ GRÁFICO DO PAINEL (últimos 12 meses) ═══ */
+function GraficoDozeMeses({T,contracts,manual,costs}){
   const ref=useRef(null),inst=useRef(null);
   useEffect(()=>{
     if(!ref.current)return;
-    const base=new Date(),meses=Array.from({length:6},(_,i)=>{const d=new Date(base.getFullYear(),base.getMonth()-5+i,1);return{m:d.getMonth()+1,a:d.getFullYear()};});
+    const base=new Date(),meses=Array.from({length:12},(_,i)=>{const d=new Date(base.getFullYear(),base.getMonth()-11+i,1);return{m:d.getMonth()+1,a:d.getFullYear()};});
     const itens=itensPagamento(contracts,manual);
-    const ent=meses.map(({m,a})=>itens.filter(x=>x.pago&&x.mes===m&&x.ano===a).reduce((s,x)=>s+x.valor,0));
+    const ent=meses.map(({m,a})=>itens.filter(x=>x.pago&&x.mes===m&&x.ano===a).reduce((s,x)=>s+x.julia,0));
     const sai=meses.map(({m,a})=>costs.filter(c=>c.mes===m&&c.ano===a).reduce((s,c)=>s+fmtN(c.valor),0));
     if(inst.current)inst.current.destroy();
     inst.current=new Chart(ref.current,{type:"bar",
-      data:{labels:meses.map(x=>MFS[x.m-1]),datasets:[
+      data:{labels:meses.map((x,i)=>MFS[x.m-1].slice(0,3)+(i===0||x.m===1?" "+String(x.a).slice(2):"")),datasets:[
         {label:"Entradas",data:ent,backgroundColor:"#10b981",borderRadius:5,maxBarThickness:28},
         {label:"Saídas",data:sai,backgroundColor:"#ef4444",borderRadius:5,maxBarThickness:28},
         {type:"line",label:"Saldo",data:ent.map((e,i)=>e-sai[i]),borderColor:T.accent,backgroundColor:T.accent,tension:.35,pointRadius:4,borderWidth:2}]},
@@ -2796,8 +2796,8 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
         </div>);})()}
 
       <Card style={{marginBottom:14}}>
-        <Titulo icon={BarChart3}>Entradas, saídas e saldo — últimos 6 meses</Titulo>
-        <GraficoSeisMeses T={T} contracts={contracts} manual={manual} costs={costs}/>
+        <Titulo icon={BarChart3}>Entradas, saídas e saldo — últimos 12 meses</Titulo>
+        <GraficoDozeMeses T={T} contracts={contracts} manual={manual} costs={costs}/>
       </Card>
 
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(340px,1fr))",gap:14,marginBottom:14}}>
