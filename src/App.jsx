@@ -370,8 +370,25 @@ function direcaoParceria(c,parceiro,clientesExtra){
   const nome=(parceiro.nome||"").trim().toLowerCase();
   return ind&&nome&&(ind===nome||ind.includes(nome))?"por":"para";
 }
-function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[]}){
+function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[],manual=[]}){
   const [form,setForm]=useState(null);
+  const [aberto,setAberto]=useState(null);
+  // o que cada parceiro indicou: clientes cadastrados com indicação dele + consultas/indicações lançadas com ele
+  const indicadosDe=p=>{
+    const nm=(p.nome||"").trim().toLowerCase();
+    const clientes=clientesExtra.filter(cli=>{
+      if(cli.origem!=="Indicação de advogado")return false;
+      if(cli.indicadorParceiroId)return cli.indicadorParceiroId===p.id;
+      const ind=(cli.indicadoPor||"").trim().toLowerCase();
+      return !!ind&&!!nm&&(ind===nm||ind.includes(nm));
+    });
+    const receitas=manual.filter(m=>m.tipoReceita&&(m.parceiroId?m.parceiroId===p.id:(!!nm&&(m.coAdvogado||"").trim().toLowerCase()===nm)))
+      .sort((a,b)=>String(b.dataPgto||`${b.ano}-${String(b.mes).padStart(2,"0")}`).localeCompare(String(a.dataPgto||`${a.ano}-${String(a.mes).padStart(2,"0")}`)));
+    const cobradas=receitas.filter(r=>r.tipoReceita!=="Indicação");
+    const julia=cobradas.reduce((acc,r)=>{const v=fmtN(r.valor),pct=r.temParceria?fmtN(r.percCoAdv):0;return acc+v*(100-pct)/100;},0);
+    const bruto=cobradas.reduce((acc,r)=>acc+fmtN(r.valor),0);
+    return{clientes,receitas,cobradas:cobradas.length,indicacoes:receitas.length-cobradas.length,julia,bruto};
+  };
   const usos=id=>contracts.filter(c=>c.parceiroId===id).length;
   const resumoParc=p=>{
     const do_=contracts.filter(c=>c.parceiroId===p.id);
@@ -414,6 +431,19 @@ function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[]}){
               {(()=>{const r=resumoParc(p);return <div style={{marginTop:4,color:T.text,lineHeight:1.6}}>
                 <div>Enviados por ele: <b>{r.por}</b> contrato(s) · Juliana recebeu <b>{fmt(r.julia)}</b></div>
                 <div>Enviados para ele: <b>{r.para}</b> contrato(s)</div>
+              </div>;})()}
+              {(()=>{const d=indicadosDe(p);return <div style={{marginTop:6,color:T.text,lineHeight:1.6}}>
+                <div>Indicou: <b>{d.clientes.length}</b> cliente(s) cadastrado(s) · <b>{d.cobradas}</b> consulta(s) cobrada(s) · <b>{d.indicacoes}</b> indicação(ões) sem cobrança</div>
+                <div>Consultas cobradas: {fmt(d.bruto)} no total · Juliana: <b>{fmt(d.julia)}</b></div>
+                <button className="bhov" onClick={()=>setAberto(aberto===p.id?null:p.id)} style={{marginTop:6,background:T.card2,border:"none",borderRadius:5,padding:"4px 10px",fontSize:12,color:T.infoText}}>{aberto===p.id?"Ocultar indicações":"Ver o que ele indicou"}</button>
+                {aberto===p.id&&<div style={{marginTop:8,borderTop:`1px solid ${T.border}`,paddingTop:8}}>
+                  {d.receitas.length===0&&<div style={{color:T.muted,fontSize:12}}>Nenhuma consulta ou indicação lançada com este parceiro.</div>}
+                  {d.receitas.map(r=><div key={r.id} style={{fontSize:12,padding:"4px 0",borderBottom:`1px dashed ${T.border}`}}>
+                    <b>{r.cliente||"—"}</b> · {r.tipoReceita==="Indicação"?"indicação (sem cobrança)":"consulta cobrada"} · {(r.dataPgto?r.dataPgto.split("-").reverse().join("/"):MFS[r.mes-1]+"/"+r.ano)} · {r.tipoReceita==="Indicação"?"—":fmt(fmtN(r.valor))}
+                    {r.tipoReceita!=="Indicação"&&<span style={{color:T.muted}}> · Juliana {fmt(fmtN(r.valor)*(100-(r.temParceria?fmtN(r.percCoAdv):0))/100)}</span>}
+                  </div>)}
+                  {d.clientes.length>0&&<div style={{fontSize:12,marginTop:8,color:T.muted}}>Clientes cadastrados com indicação dele: {d.clientes.map(c=>c.nome).join(", ")}</div>}
+                </div>}
               </div>;})()}
             </div>
             <div style={{display:"flex",gap:6,marginTop:10}}>
@@ -887,13 +917,14 @@ function PlanilhaPag({T,contracts,setContracts,manual,setManual,parceiros,mes,se
 function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo="pagamentos"}){
   const isRec=modo==="receitas";
   const now=new Date();
-  const [mes,setMes]=useState(now.getMonth()+1);const [ano,setAno]=useState(now.getFullYear());
+  const [mes,setMes]=useState(isRec?0:now.getMonth()+1);const [ano,setAno]=useState(now.getFullYear());
   const [showForm,setShowForm]=useState(false);const [form,setForm]=useState(newP());const [editId,setEditId]=useState(null);
   const [view,setView]=useState(isRec?"lista":"planilha");
+  const mesNome=mes===0?"todos os meses":MFL[mes-1];
   const years=Array.from({length:6},(_,i)=>now.getFullYear()-2+i);
 
   const schedE=isRec?[]:contracts.flatMap(c=>(c.schedule||[]).filter(s=>s.mes===mes&&s.ano===ano).map(s=>({...s,_t:"s",contrato:c})));
-  const manE=manual.filter(p=>(isRec?!!p.tipoReceita:!p.tipoReceita)&&p.mes===mes&&p.ano===ano).map(p=>({...p,_t:"m"}));
+  const manE=manual.filter(p=>(isRec?!!p.tipoReceita:!p.tipoReceita)&&(isRec?(mes===0||p.mes===mes):p.mes===mes)&&p.ano===ano).map(p=>({...p,_t:"m"}));
   const all=[...schedE,...manE];
   const totE=all.reduce((s,e)=>s+fmtN(e.valor),0);
   const totR=all.filter(e=>e.pago).reduce((s,e)=>s+fmtN(e.valor),0);
@@ -904,8 +935,11 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
   function togM(id){setManual(p=>p.map(x=>x.id===id?{...x,pago:!x.pago}:x));}
   function saveForm(){
     if(!form.cliente||!form.valor)return;
-    if(editId){setManual(p=>p.map(x=>x.id===editId?{...form,id:editId,valor:fmtN(form.valor)}:x));}
-    else setManual(p=>[...p,{...form,id:genId(),valor:fmtN(form.valor),dataLancamento:new Date().toLocaleDateString("pt-BR")}]);
+    const base={...form,valor:fmtN(form.valor)};
+    // em receitas, a data do pagamento define o mês de competência
+    const f=isRec&&base.dataPgto?{...base,mes:Number(base.dataPgto.slice(5,7)),ano:Number(base.dataPgto.slice(0,4))}:base;
+    if(editId){setManual(p=>p.map(x=>x.id===editId?{...f,id:editId}:x));}
+    else setManual(p=>[...p,{...f,id:genId(),dataLancamento:new Date().toLocaleDateString("pt-BR")}]);
     setForm(newP());setEditId(null);setShowForm(false);
   }
   function editE(e){setForm({...e,valor:String(e.valor)});setEditId(e.id);setShowForm(true);}
@@ -920,9 +954,9 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
       {/* header */}
       <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:16,flexWrap:"wrap"}}>
         <div style={{display:"flex",alignItems:"center",gap:4,background:T.card,border:`1px solid ${T.border2}`,borderRadius:10,padding:"4px 8px"}}>
-          <button className="bhov nav-arrow" onClick={()=>{let m=mes-1,a=ano;if(m<1){m=12;a--;}setMes(m);setAno(a);}} style={{background:T.card2,border:"none",fontSize:20,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>‹</button>
-          <select value={mes} onChange={e=>setMes(Number(e.target.value))} style={{background:"transparent",border:"none",color:T.strong,fontFamily:"'Cormorant Garamond',serif",fontSize:18,fontWeight:600,cursor:"pointer",outline:"none"}}>{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>
-          <button className="bhov nav-arrow" onClick={()=>{let m=mes+1,a=ano;if(m>12){m=1;a++;}setMes(m);setAno(a);}} style={{background:T.card2,border:"none",fontSize:20,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>›</button>
+          <button className="bhov nav-arrow" onClick={()=>{if(isRec&&mes===0)return;let m=mes-1,a=ano;if(m<1){m=12;a--;}setMes(m);setAno(a);}} style={{background:T.card2,border:"none",fontSize:20,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>‹</button>
+          <select value={mes} onChange={e=>setMes(Number(e.target.value))} style={{background:"transparent",border:"none",color:T.strong,fontFamily:"'Cormorant Garamond',serif",fontSize:18,fontWeight:600,cursor:"pointer",outline:"none"}}>{isRec&&<option value={0}>Todos os meses</option>}{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>
+          <button className="bhov nav-arrow" onClick={()=>{if(isRec&&mes===0)return;let m=mes+1,a=ano;if(m>12){m=1;a++;}setMes(m);setAno(a);}} style={{background:T.card2,border:"none",fontSize:20,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>›</button>
           <span style={{color:T.border2,margin:"0 4px",fontSize:16}}>|</span>
           <button className="bhov nav-arrow" onClick={()=>setAno(a=>a-1)} style={{background:T.card2,border:"none",fontSize:16,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>‹</button>
           <span style={{color:T.strong,fontFamily:"'Cormorant Garamond',serif",fontSize:18,fontWeight:600,minWidth:44,textAlign:"center"}}>{ano}</span>
@@ -943,7 +977,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
         <div style={{flex:"0 0 auto"}}>
           <div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:4}}>Total Esperado</div>
           <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:38,fontWeight:700,color:T.accent,lineHeight:1}}>{fmt(totE)}</div>
-          <div style={{fontSize:12,color:T.muted,marginTop:4}}>{all.length} lançamento{all.length!==1?"s":""} · {MFL[mes-1]} {ano}</div>
+          <div style={{fontSize:12,color:T.muted,marginTop:4}}>{all.length} lançamento{all.length!==1?"s":""} · {mesNome} {ano}</div>
         </div>
         <div style={{flex:1,minWidth:180}}>
           <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
@@ -976,7 +1010,9 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
         <div style={{background:T.card,border:`1px solid ${T.border2}`,borderRadius:12,padding:18,marginBottom:16}}>
           <div style={{fontSize:13,color:T.accent,fontWeight:600,marginBottom:14}}>{editId?"Editar":(form.tipoReceita?"+ Nova receita":"+ Novo Pagamento Manual")}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:14}}>
-            {form.tipoReceita!==undefined&&form.tipoReceita!==""&&<div style={{gridColumn:"1/-1"}}><Fld T={T} label="Tipo de receita" value={form.tipoReceita} onChange={v=>setForm(d=>({...d,tipoReceita:v}))} options={[{v:"Consulta avulsa",l:"Consulta avulsa cobrada"},{v:"Outra entrada",l:"Outra entrada"},{v:"Honorário",l:"Honorário"}]}/></div>}
+            {form.tipoReceita!==undefined&&form.tipoReceita!==""&&<div style={{gridColumn:"1/-1"}}><Fld T={T} label="Tipo de receita" value={form.tipoReceita} onChange={v=>setForm(d=>({...d,tipoReceita:v,valor:v==="Indicação"?"0":d.valor}))} options={[{v:"Consulta avulsa",l:"Consulta avulsa cobrada"},{v:"Indicação",l:"Indicação (sem cobrança)"},{v:"Outra entrada",l:"Outra entrada"},{v:"Honorário",l:"Honorário"}]}/></div>}
+            {form.tipoReceita!==undefined&&form.tipoReceita!==""&&<Fld T={T} label="Data do pagamento" type="date" value={form.dataPgto||""} onChange={v=>setForm(d=>({...d,dataPgto:v}))}/>}
+            {form.tipoReceita!==undefined&&form.tipoReceita!==""&&<div style={{display:"flex",flexDirection:"column",gap:5}}><label style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em"}}>Advogado parceiro (quem enviou)</label><select value={form.parceiroId||""} onChange={e=>{const p=parceiros.find(x=>x.id===e.target.value);setForm(d=>({...d,parceiroId:p?p.id:"",coAdvogado:p?p.nome:"",temParceria:!!p,percCoAdv:p?d.percCoAdv:""}));}} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"7px 10px",color:T.text,fontFamily:"var(--font-ui)",fontSize:13}}><option value="">— nenhum (cliente direto)</option>{parceiros.filter(p=>p.ativo!==false||p.id===form.parceiroId).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></div>}
             <Fld T={T} label="Cliente" value={form.cliente} onChange={v=>setForm(d=>({...d,cliente:v}))}/>
             <Fld T={T} label="Advogado" value={form.advogado} onChange={v=>setForm(d=>({...d,advogado:v}))}/>
             <Fld T={T} label="Telefone / WhatsApp" value={form.telefone} onChange={v=>setForm(d=>({...d,telefone:fmtTel(v)}))} ph="(00) 00000-0000"/>
@@ -1022,7 +1058,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
 
       {/* entries */}
       {all.length===0&&noSch.length===0
-        ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0"}}><Inbox size={38} strokeWidth={1.4} style={{margin:"0 auto 12px",display:"block"}}/>Nenhum pagamento em {MFL[mes-1]} de {ano}.</div>
+        ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0"}}><Inbox size={38} strokeWidth={1.4} style={{margin:"0 auto 12px",display:"block"}}/>Nenhum lançamento em {mesNome} de {ano}.</div>
         :<div style={{display:"flex",flexDirection:"column",gap:10}}>
           {all.map(e=>{
             const isSch=e._t==="s",c=isSch?e.contrato:null;
@@ -1046,7 +1082,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
                         <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:6}}>
                           <span style={{fontFamily:"'Cormorant Garamond',serif",fontSize:22,color:T.strong,fontWeight:700,lineHeight:1}}><ClienteLink nome={isSch?c.cliente:e.cliente}/></span>
                           <ABadge area={area}/>
-                          {!isSch&&<span style={{fontSize:10,background:T.warnBg,color:T.warnText,borderRadius:4,padding:"2px 7px",fontWeight:600}}>Manual</span>}
+                          {!isSch&&<span style={{fontSize:10,background:T.warnBg,color:T.warnText,borderRadius:4,padding:"2px 7px",fontWeight:600}}>{e.tipoReceita?(e.tipoReceita==="Indicação"?"Indicação · sem cobrança":"Receita"):"Manual"}</span>}
                         </div>
                         {/* info row */}
                         <div style={{display:"flex",gap:0,flexWrap:"wrap"}}>
@@ -2591,9 +2627,11 @@ const ClienteLink=({nome,style,children})=>nome&&String(nome).trim()
       onClick={e=>{e.stopPropagation();abrirFicha(nome);}} onKeyDown={e=>{if(e.key==="Enter")abrirFicha(nome);}}>{children??nome}</span>
   :<span>—</span>;
 const semAcento=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
-const itensPagamento=(contracts,manual)=>[
+const itensPagamento=(contracts,manual,dativas=[])=>[
   ...contracts.flatMap(c=>(c.schedule||[]).map(x=>{const v=fmtN(x.valor),pct=c.parceiroId?fmtN(c.parceiroPct):0;return{cliente:c.cliente,desc:x.descricao||"Parcela",mes:x.mes,ano:x.ano,valor:v,julia:v*(100-pct)/100,pago:!!x.pago};})),
   ...manual.map(p=>{const v=fmtN(p.valor),pct=p.temParceria?fmtN(p.percCoAdv):0;return{cliente:p.cliente,desc:p.descricao||"Pagamento",mes:p.mes,ano:p.ano,valor:v,julia:v*(100-pct)/100,pago:!!p.pago,tipoReceita:p.tipoReceita||""};}),
+  // dativos entram como recebidos no mês do crédito, pela totalidade do bruto
+  ...dativas.map(d=>{const v=numBR(d.valorBruto),dt=String(d.dataRecebimento||"");return{cliente:"Dativo",desc:"Honorários dativos",mes:Number(dt.slice(5,7)),ano:Number(dt.slice(0,4)),valor:v,julia:v,pago:true,tipoReceita:"Dativo"};}),
 ].filter(x=>x.mes&&x.ano);
 const contaAtrasos=(contracts,manual)=>{const n=new Date(),cur=n.getFullYear()*12+n.getMonth()+1;return itensPagamento(contracts,manual).filter(x=>!x.pago&&x.ano*12+x.mes<cur).length;};
 
@@ -2717,12 +2755,12 @@ function FichaCliente({T,nome,contracts,manual,clientesExtra,audiencias,contatos
 }
 
 /* ═══ GRÁFICO DO PAINEL (últimos 12 meses) ═══ */
-function GraficoDozeMeses({T,contracts,manual,costs}){
+function GraficoDozeMeses({T,contracts,manual,costs,dativas}){
   const ref=useRef(null),inst=useRef(null);
   useEffect(()=>{
     if(!ref.current)return;
     const base=new Date(),meses=Array.from({length:12},(_,i)=>{const d=new Date(base.getFullYear(),base.getMonth()-11+i,1);return{m:d.getMonth()+1,a:d.getFullYear()};});
-    const itens=itensPagamento(contracts,manual);
+    const itens=itensPagamento(contracts,manual,dativas);
     const ent=meses.map(({m,a})=>itens.filter(x=>x.pago&&x.mes===m&&x.ano===a).reduce((s,x)=>s+x.julia,0));
     const sai=meses.map(({m,a})=>costs.filter(c=>c.mes===m&&c.ano===a).reduce((s,c)=>s+fmtN(c.valor),0));
     if(inst.current)inst.current.destroy();
@@ -2753,9 +2791,9 @@ function FestaJuliana({T}){
       <div style={{position:"relative",textAlign:"center",fontFamily:"var(--font-display)",fontSize:26,fontWeight:700}}>🎉 Feliz aniversário, JUUUUU! 🎂</div>
     </div>);
 }
-function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,setTab}){
+function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,setTab,dativas=[]}){
   const now=new Date(),mes=now.getMonth()+1,ano=now.getFullYear(),cur=ano*12+mes;
-  const itens=itensPagamento(contracts,manual);
+  const itens=itensPagamento(contracts,manual,dativas);
   const doMes=itens.filter(x=>x.mes===mes&&x.ano===ano);
   // entradas pela parte da Juliana (desconta o parceiro quando houver)
   const recebido=doMes.filter(x=>x.pago).reduce((a,x)=>a+x.julia,0);
@@ -2811,7 +2849,7 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
 
       <Card style={{marginBottom:14}}>
         <Titulo icon={BarChart3}>Entradas, saídas e saldo — últimos 12 meses</Titulo>
-        <GraficoDozeMeses T={T} contracts={contracts} manual={manual} costs={costs}/>
+        <GraficoDozeMeses T={T} contracts={contracts} manual={manual} costs={costs} dativas={dativas}/>
       </Card>
 
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(340px,1fr))",gap:14,marginBottom:14}}>
@@ -3109,8 +3147,8 @@ function App(){
           ?<div aria-busy="true"><div className="skeleton" style={{height:34,width:220,marginBottom:20}}/>
             <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(210px,1fr))",gap:14,marginBottom:14}}>{[0,1,2,3].map(i=><div key={i} className="skeleton" style={{height:96}}/>)}</div>
             <div className="skeleton" style={{height:240,marginBottom:14}}/><div className="skeleton" style={{height:160}}/></div>
-          :tab==="inicio"       ?<TabInicio T={T} contracts={contracts} manual={manual} costs={costs} contatos={contatos} clientesExtra={clientesExtra} audiencias={audiencias} setTab={setTab}/>
-          :tab==="parcerias"    ?<TabParcerias T={T} parceiros={parceiros} setParceiros={setParceiros} contracts={contracts} clientesExtra={clientesExtra}/>
+          :tab==="inicio"       ?<TabInicio T={T} contracts={contracts} manual={manual} costs={costs} contatos={contatos} clientesExtra={clientesExtra} audiencias={audiencias} setTab={setTab} dativas={dativas}/>
+          :tab==="parcerias"    ?<TabParcerias T={T} parceiros={parceiros} setParceiros={setParceiros} contracts={contracts} clientesExtra={clientesExtra} manual={manual}/>
           :tab==="audiencias"   ?<TabAudiencias T={T} audiencias={audiencias} setAudiencias={setAudiencias} contracts={contracts} manual={manual} clientesExtra={clientesExtra}/>
           :tab==="contratos"    ?<TabContratos T={T} contracts={contracts} setContracts={setContracts} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} parceiros={parceiros}/>
           :tab==="pagamentos"   ?<TabPagamentos T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros}/>
