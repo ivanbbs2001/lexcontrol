@@ -1114,6 +1114,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
                           {e.pago?"Recebido":"Aguardando"}
                         </div>
                         {!isSch&&<div style={{display:"flex",gap:4}}>
+                          {!isRec&&!e.tipoReceita&&<button className="bhov" title="Mover para Receitas (consulta avulsa)" onClick={()=>setManual(p=>p.map(x=>x.id===e.id?{...x,tipoReceita:"Consulta avulsa"}:x))} style={{background:T.infoBg,border:"none",borderRadius:5,padding:"5px 8px",fontSize:11,color:T.infoText}}>→ Receitas</button>}
                           <button className="bhov" onClick={()=>editE(e)} style={{background:T.infoBg,border:"none",borderRadius:5,padding:"5px 8px",fontSize:12}}><Pencil size={14}/></button>
                           <button className="bhov" onClick={()=>delM(e.id)} style={{background:T.dangerBg,border:"none",borderRadius:5,padding:"5px 8px",fontSize:12}}><Trash2 size={14}/></button>
                         </div>}
