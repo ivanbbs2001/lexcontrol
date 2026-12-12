@@ -382,9 +382,11 @@ function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[],manua
       const ind=(cli.indicadoPor||"").trim().toLowerCase();
       return !!ind&&!!nm&&(ind===nm||ind.includes(nm));
     });
-    const receitas=manual.filter(m=>m.tipoReceita&&(m.parceiroId?m.parceiroId===p.id:(!!nm&&(m.coAdvogado||"").trim().toLowerCase()===nm)))
+    // lançamentos ligados ao parceiro: divisão com ele OU cliente que ele indicou (mesmo sem divisão)
+    const nomesIndicados=new Set(clientes.map(c=>(c.nome||"").trim().toLowerCase()));
+    const receitas=manual.filter(m=>(m.parceiroId?m.parceiroId===p.id:(!!nm&&(m.coAdvogado||"").trim().toLowerCase()===nm))||nomesIndicados.has((m.cliente||"").trim().toLowerCase()))
       .sort((a,b)=>String(b.dataPgto||`${b.ano}-${String(b.mes).padStart(2,"0")}`).localeCompare(String(a.dataPgto||`${a.ano}-${String(a.mes).padStart(2,"0")}`)));
-    const cobradas=receitas.filter(r=>r.tipoReceita!=="Indicação");
+    const cobradas=receitas.filter(r=>r.tipoReceita!=="Indicação"&&fmtN(r.valor)>0);
     const julia=cobradas.reduce((acc,r)=>{const v=fmtN(r.valor),pct=r.temParceria?fmtN(r.percCoAdv):0;return acc+v*(100-pct)/100;},0);
     const bruto=cobradas.reduce((acc,r)=>acc+fmtN(r.valor),0);
     return{clientes,receitas,cobradas:cobradas.length,indicacoes:receitas.length-cobradas.length,julia,bruto};
@@ -433,13 +435,13 @@ function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[],manua
                 <div>Enviados para ele: <b>{r.para}</b> contrato(s)</div>
               </div>;})()}
               {(()=>{const d=indicadosDe(p);return <div style={{marginTop:6,color:T.text,lineHeight:1.6}}>
-                <div>Indicou: <b>{d.clientes.length}</b> cliente(s) cadastrado(s) · <b>{d.cobradas}</b> consulta(s) cobrada(s) · <b>{d.indicacoes}</b> indicação(ões) sem cobrança</div>
-                <div>Consultas cobradas: {fmt(d.bruto)} no total · Juliana: <b>{fmt(d.julia)}</b></div>
+                <div>Indicou: <b>{d.clientes.length}</b> cliente(s) cadastrado(s) · <b>{d.cobradas}</b> lançamento(s) cobrado(s) · <b>{d.indicacoes}</b> indicação(ões) sem cobrança</div>
+                <div>Valor cobrado: {fmt(d.bruto)} no total · Juliana: <b>{fmt(d.julia)}</b></div>
                 <button className="bhov" onClick={()=>setAberto(aberto===p.id?null:p.id)} style={{marginTop:6,background:T.card2,border:"none",borderRadius:5,padding:"4px 10px",fontSize:12,color:T.infoText}}>{aberto===p.id?"Ocultar indicações":"Ver o que ele indicou"}</button>
                 {aberto===p.id&&<div style={{marginTop:8,borderTop:`1px solid ${T.border}`,paddingTop:8}}>
                   {d.receitas.length===0&&<div style={{color:T.muted,fontSize:12}}>Nenhuma consulta ou indicação lançada com este parceiro.</div>}
                   {d.receitas.map(r=><div key={r.id} style={{fontSize:12,padding:"4px 0",borderBottom:`1px dashed ${T.border}`}}>
-                    <b>{r.cliente||"—"}</b> · {r.tipoReceita==="Indicação"?"indicação (sem cobrança)":"consulta cobrada"} · {(r.dataPgto?r.dataPgto.split("-").reverse().join("/"):MFS[r.mes-1]+"/"+r.ano)} · {r.tipoReceita==="Indicação"?"—":fmt(fmtN(r.valor))}
+                    <b>{r.cliente||"—"}</b> · {r.tipoReceita==="Indicação"?"indicação (sem cobrança)":(r.tipoReceita?"consulta cobrada":"honorário/pagamento")} · {(r.dataPgto?r.dataPgto.split("-").reverse().join("/"):MFS[r.mes-1]+"/"+r.ano)} · {r.tipoReceita==="Indicação"?"—":fmt(fmtN(r.valor))}
                     {r.tipoReceita!=="Indicação"&&<span style={{color:T.muted}}> · Juliana {fmt(fmtN(r.valor)*(100-(r.temParceria?fmtN(r.percCoAdv):0))/100)}</span>}
                   </div>)}
                   {d.clientes.length>0&&<div style={{fontSize:12,marginTop:8,color:T.muted}}>Clientes cadastrados com indicação dele: {d.clientes.map(c=>c.nome).join(", ")}</div>}
@@ -1036,7 +1038,12 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
               <div style={{gridColumn:"1/-1",background:T.infoBg,borderRadius:8,border:`1px solid ${T.infoText}44`,padding:"14px 16px"}}>
                 <div style={{fontSize:11,color:T.infoText,fontWeight:600,marginBottom:10,textTransform:"uppercase",letterSpacing:"0.07em"}}>Divisão de Honorários</div>
                 <div style={{display:"grid",gridTemplateColumns:"1fr 120px",gap:10,marginBottom:10}}>
-                  <Fld T={T} label="Nome do co-advogado" value={form.coAdvogado||""} onChange={v=>setForm(d=>({...d,coAdvogado:v}))} ph="Nome do parceiro"/>
+                  <div style={{display:"flex",flexDirection:"column",gap:5}}><label style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em"}}>Co-advogado (parceiro)</label>
+                    <select value={form.parceiroId||(form.coAdvogado?"__livre":"")} onChange={e=>{const v=e.target.value;const p=parceiros.find(x=>x.id===v);setForm(d=>({...d,parceiroId:p?p.id:"",coAdvogado:p?p.nome:(v==="__livre"?d.coAdvogado:"")}));}} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"7px 10px",color:T.text,fontFamily:"var(--font-ui)",fontSize:13}}>
+                      <option value="">— escolher parceiro —</option>
+                      {form.coAdvogado&&!form.parceiroId&&<option value="__livre">{form.coAdvogado} (não cadastrado)</option>}
+                      {parceiros.filter(p=>p.ativo!==false||p.id===form.parceiroId).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}
+                    </select></div>
                   <Fld T={T} label="% do co-advogado" value={form.percCoAdv||""} onChange={v=>setForm(d=>({...d,percCoAdv:v}))} type="number" ph="ex: 40"/>
                 </div>
                 {form.coAdvogado&&form.percCoAdv&&fmtN(form.valor)>0&&(
