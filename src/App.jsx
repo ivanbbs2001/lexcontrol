@@ -795,7 +795,7 @@ function PlanilhaPag({T,contracts,setContracts,manual,setManual,parceiros,mes,se
   const percC=c=>(c.parceiroId?fmtN(c.parceiroPct):0);
   const rows=[
     ...contracts.flatMap(c=>(c.schedule||[]).map(s=>({k:"s"+s.id,t:"s",cid:c.id,id:s.id,mes:s.mes,ano:s.ano,dia:s.dia,av:s.avisoEm,cliente:c.cliente,tel:c.telefone,parc:nomeParc(c),valor:fmtN(s.valor),perc:percC(c),pago:!!s.pago,dp:s.dataPgto,desc:s.descricao}))),
-    ...manual.filter(p=>!p.tipoReceita).map(p=>({k:"m"+p.id,t:"m",id:p.id,mes:p.mes,ano:p.ano,dia:p.dia,av:p.avisoEm,cliente:p.cliente,tel:p.telefone,parc:p.temParceria?(p.coAdvogado||""):"",valor:fmtN(p.valor),perc:p.temParceria?fmtN(p.percCoAdv):0,pago:!!p.pago,dp:p.dataPgto,desc:p.descricao}))
+    ...manual.map(p=>({k:"m"+p.id,t:"m",id:p.id,mes:p.mes,ano:p.ano,dia:p.dia,av:p.avisoEm,cliente:p.cliente,tel:p.telefone,parc:p.temParceria?(p.coAdvogado||""):"",valor:fmtN(p.valor),perc:p.temParceria?fmtN(p.percCoAdv):0,pago:!!p.pago,dp:p.dataPgto,desc:p.descricao}))
   ];
   const ym=r=>r.ano*12+r.mes;
   const ord=(a,b)=>ym(a)-ym(b)||(a.dia||99)-(b.dia||99)||a.cliente.localeCompare(b.cliente);
@@ -916,22 +916,20 @@ function PlanilhaPag({T,contracts,setContracts,manual,setManual,parceiros,mes,se
     </div>
   );
 }
-function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo="pagamentos"}){
-  const isRec=modo==="receitas";
+function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
   const now=new Date();
-  const [mes,setMes]=useState(isRec?0:now.getMonth()+1);const [ano,setAno]=useState(now.getFullYear());
+  const [mes,setMes]=useState(now.getMonth()+1);const [ano,setAno]=useState(now.getFullYear());
   const [showForm,setShowForm]=useState(false);const [form,setForm]=useState(newP());const [editId,setEditId]=useState(null);
-  const [view,setView]=useState(isRec?"lista":"planilha");
-  const mesNome=mes===0?"todos os meses":MFL[mes-1];
+  const [view,setView]=useState("planilha");
   const years=Array.from({length:6},(_,i)=>now.getFullYear()-2+i);
 
-  const schedE=isRec?[]:contracts.flatMap(c=>(c.schedule||[]).filter(s=>s.mes===mes&&s.ano===ano).map(s=>({...s,_t:"s",contrato:c})));
-  const manE=manual.filter(p=>(isRec?!!p.tipoReceita:!p.tipoReceita)&&(isRec?(mes===0||p.mes===mes):p.mes===mes)&&p.ano===ano).map(p=>({...p,_t:"m"}));
+  const schedE=contracts.flatMap(c=>(c.schedule||[]).filter(s=>s.mes===mes&&s.ano===ano).map(s=>({...s,_t:"s",contrato:c})));
+  const manE=manual.filter(p=>p.mes===mes&&p.ano===ano).map(p=>({...p,_t:"m"}));
   const all=[...schedE,...manE];
   const totE=all.reduce((s,e)=>s+fmtN(e.valor),0);
   const totR=all.filter(e=>e.pago).reduce((s,e)=>s+fmtN(e.valor),0);
   const pct=totE>0?Math.round(totR/totE*100):0;
-  const noSch=isRec?[]:contracts.filter(c=>c.status==="em_pagamento"&&!(c.schedule||[]).some(s=>s.mes===mes&&s.ano===ano));
+  const noSch=contracts.filter(c=>c.status==="em_pagamento"&&!(c.schedule||[]).some(s=>s.mes===mes&&s.ano===ano));
 
   function togS(cid,sid){setContracts(p=>p.map(c=>c.id===cid?{...c,schedule:c.schedule.map(s=>s.id===sid?{...s,pago:!s.pago}:s)}:c));}
   function togM(id){setManual(p=>p.map(x=>x.id===id?{...x,pago:!x.pago}:x));}
@@ -939,7 +937,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
     if(!form.cliente||!form.valor)return;
     const base={...form,valor:fmtN(form.valor)};
     // em receitas, a data do pagamento define o mês de competência
-    const f=isRec&&base.dataPgto?{...base,mes:Number(base.dataPgto.slice(5,7)),ano:Number(base.dataPgto.slice(0,4))}:base;
+    const f=base.tipoReceita&&base.dataPgto?{...base,mes:Number(base.dataPgto.slice(5,7)),ano:Number(base.dataPgto.slice(0,4))}:base;
     if(editId){setManual(p=>p.map(x=>x.id===editId?{...f,id:editId}:x));}
     else setManual(p=>[...p,{...f,id:genId(),dataLancamento:new Date().toLocaleDateString("pt-BR")}]);
     setForm(newP());setEditId(null);setShowForm(false);
@@ -950,36 +948,31 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
   // Group by area for summary
   const byArea={};all.forEach(e=>{const a=e._t==="s"?e.contrato.areaAtuacao:e.areaAtuacao;if(!byArea[a])byArea[a]={total:0,recebido:0};byArea[a].total+=fmtN(e.valor);if(e.pago)byArea[a].recebido+=fmtN(e.valor);});
 
-  if(view==="planilha"&&!isRec)return <PlanilhaPag T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros} mes={mes} setMes={setMes} ano={ano} setAno={setAno} onLista={()=>setView("lista")}/>;
+  if(view==="planilha")return <PlanilhaPag T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros} mes={mes} setMes={setMes} ano={ano} setAno={setAno} onLista={()=>setView("lista")}/>;
   return(
     <div>
       {/* header */}
       <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:16,flexWrap:"wrap"}}>
         <div style={{display:"flex",alignItems:"center",gap:4,background:T.card,border:`1px solid ${T.border2}`,borderRadius:10,padding:"4px 8px"}}>
-          <button className="bhov nav-arrow" onClick={()=>{if(isRec&&mes===0)return;let m=mes-1,a=ano;if(m<1){m=12;a--;}setMes(m);setAno(a);}} style={{background:T.card2,border:"none",fontSize:20,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>‹</button>
-          <select value={mes} onChange={e=>setMes(Number(e.target.value))} style={{background:"transparent",border:"none",color:T.strong,fontFamily:"'Cormorant Garamond',serif",fontSize:18,fontWeight:600,cursor:"pointer",outline:"none"}}>{isRec&&<option value={0}>Todos os meses</option>}{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>
-          <button className="bhov nav-arrow" onClick={()=>{if(isRec&&mes===0)return;let m=mes+1,a=ano;if(m>12){m=1;a++;}setMes(m);setAno(a);}} style={{background:T.card2,border:"none",fontSize:20,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>›</button>
+          <button className="bhov nav-arrow" onClick={()=>{let m=mes-1,a=ano;if(m<1){m=12;a--;}setMes(m);setAno(a);}} style={{background:T.card2,border:"none",fontSize:20,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>‹</button>
+          <select value={mes} onChange={e=>setMes(Number(e.target.value))} style={{background:"transparent",border:"none",color:T.strong,fontFamily:"'Cormorant Garamond',serif",fontSize:18,fontWeight:600,cursor:"pointer",outline:"none"}}>{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select>
+          <button className="bhov nav-arrow" onClick={()=>{let m=mes+1,a=ano;if(m>12){m=1;a++;}setMes(m);setAno(a);}} style={{background:T.card2,border:"none",fontSize:20,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>›</button>
           <span style={{color:T.border2,margin:"0 4px",fontSize:16}}>|</span>
           <button className="bhov nav-arrow" onClick={()=>setAno(a=>a-1)} style={{background:T.card2,border:"none",fontSize:16,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>‹</button>
           <span style={{color:T.strong,fontFamily:"'Cormorant Garamond',serif",fontSize:18,fontWeight:600,minWidth:44,textAlign:"center"}}>{ano}</span>
           <button className="bhov nav-arrow" onClick={()=>setAno(a=>a+1)} style={{background:T.card2,border:"none",fontSize:16,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>›</button>
         </div>
         <div style={{flex:1}}/>
-        {isRec
-          ?<Btn T={T} onClick={()=>{setEditId(null);setForm({...newP(),mes,ano,tipoReceita:"Consulta avulsa"});setShowForm(true);}}>+ Adicionar receita</Btn>
-          :<>
-            <Btn T={T} variant="secondary" onClick={()=>setView("planilha")}>Ver planilha</Btn>
-            <Btn T={T} onClick={()=>{setEditId(null);setForm({...newP(),mes,ano});setShowForm(true);}}>+ Novo Pagamento</Btn>
-          </>}
+        <Btn T={T} variant="secondary" onClick={()=>setView("planilha")}>Ver planilha</Btn>
+        <Btn T={T} onClick={()=>{setEditId(null);setForm({...newP(),mes,ano});setShowForm(true);}}>+ Novo Pagamento</Btn>
       </div>
 
-      {isRec&&<div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:20,fontWeight:600,color:T.strong,marginBottom:12}}>Receitas — consultas avulsas e outras entradas</div>}
       {/* hero summary */}
       <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:14,padding:"20px 24px",marginBottom:16,display:"flex",gap:24,flexWrap:"wrap",alignItems:"center"}}>
         <div style={{flex:"0 0 auto"}}>
           <div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:4}}>Total Esperado</div>
           <div style={{fontFamily:"'Cormorant Garamond',serif",fontSize:38,fontWeight:700,color:T.accent,lineHeight:1}}>{fmt(totE)}</div>
-          <div style={{fontSize:12,color:T.muted,marginTop:4}}>{all.length} lançamento{all.length!==1?"s":""} · {mesNome} {ano}</div>
+          <div style={{fontSize:12,color:T.muted,marginTop:4}}>{all.length} lançamento{all.length!==1?"s":""} · {MFL[mes-1]} {ano}</div>
         </div>
         <div style={{flex:1,minWidth:180}}>
           <div style={{display:"flex",justifyContent:"space-between",marginBottom:6}}>
@@ -1010,11 +1003,11 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
       {/* form */}
       {showForm&&(
         <div style={{background:T.card,border:`1px solid ${T.border2}`,borderRadius:12,padding:18,marginBottom:16}}>
-          <div style={{fontSize:13,color:T.accent,fontWeight:600,marginBottom:14}}>{editId?"Editar":(form.tipoReceita?"+ Nova receita":"+ Novo Pagamento Manual")}</div>
+          <div style={{fontSize:13,color:T.accent,fontWeight:600,marginBottom:14}}>{editId?"Editar":(form.tipoReceita?"+ Novo lançamento de receita":"+ Novo Pagamento Manual")}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:14}}>
-            {form.tipoReceita!==undefined&&form.tipoReceita!==""&&<div style={{gridColumn:"1/-1"}}><Fld T={T} label="Tipo de receita" value={form.tipoReceita} onChange={v=>setForm(d=>({...d,tipoReceita:v,valor:v==="Indicação"?"0":d.valor}))} options={[{v:"Consulta avulsa",l:"Consulta avulsa cobrada"},{v:"Indicação",l:"Indicação (sem cobrança)"},{v:"Outra entrada",l:"Outra entrada"},{v:"Honorário",l:"Honorário"}]}/></div>}
-            {form.tipoReceita!==undefined&&form.tipoReceita!==""&&<Fld T={T} label="Data do pagamento" type="date" value={form.dataPgto||""} onChange={v=>setForm(d=>({...d,dataPgto:v}))}/>}
-            {form.tipoReceita!==undefined&&form.tipoReceita!==""&&<div style={{display:"flex",flexDirection:"column",gap:5}}><label style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em"}}>Advogado parceiro (quem enviou)</label><select value={form.parceiroId||""} onChange={e=>{const p=parceiros.find(x=>x.id===e.target.value);setForm(d=>({...d,parceiroId:p?p.id:"",coAdvogado:p?p.nome:"",temParceria:!!p,percCoAdv:p?d.percCoAdv:""}));}} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"7px 10px",color:T.text,fontFamily:"var(--font-ui)",fontSize:13}}><option value="">— nenhum (cliente direto)</option>{parceiros.filter(p=>p.ativo!==false||p.id===form.parceiroId).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></div>}
+            <div style={{gridColumn:"1/-1"}}><Fld T={T} label="Tipo de lançamento" value={form.tipoReceita||""} onChange={v=>setForm(d=>({...d,tipoReceita:v,valor:v==="Indicação"?"0":d.valor}))} options={[{v:"",l:"Pagamento de honorário (contrato/parcela)"},{v:"Consulta avulsa",l:"Consulta avulsa cobrada"},{v:"Indicação",l:"Indicação (sem cobrança)"},{v:"Outra entrada",l:"Outra entrada"}]}/></div>
+            <Fld T={T} label="Data do pagamento" type="date" value={form.dataPgto||""} onChange={v=>setForm(d=>({...d,dataPgto:v}))}/>}
+            <div style={{display:"flex",flexDirection:"column",gap:5}}><label style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em"}}>Advogado parceiro (quem enviou)</label><select value={form.parceiroId||""} onChange={e=>{const p=parceiros.find(x=>x.id===e.target.value);setForm(d=>({...d,parceiroId:p?p.id:"",coAdvogado:p?p.nome:"",temParceria:!!p,percCoAdv:p?d.percCoAdv:""}));}} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"7px 10px",color:T.text,fontFamily:"var(--font-ui)",fontSize:13}}><option value="">— nenhum (cliente direto)</option>{parceiros.filter(p=>p.ativo!==false||p.id===form.parceiroId).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></div>}
             <Fld T={T} label="Cliente" value={form.cliente} onChange={v=>setForm(d=>({...d,cliente:v}))}/>
             <Fld T={T} label="Advogado" value={form.advogado} onChange={v=>setForm(d=>({...d,advogado:v}))}/>
             <Fld T={T} label="Telefone / WhatsApp" value={form.telefone} onChange={v=>setForm(d=>({...d,telefone:fmtTel(v)}))} ph="(00) 00000-0000"/>
@@ -1065,7 +1058,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros,modo
 
       {/* entries */}
       {all.length===0&&noSch.length===0
-        ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0"}}><Inbox size={38} strokeWidth={1.4} style={{margin:"0 auto 12px",display:"block"}}/>Nenhum lançamento em {mesNome} de {ano}.</div>
+        ?<div style={{textAlign:"center",color:T.muted,padding:"60px 0"}}><Inbox size={38} strokeWidth={1.4} style={{margin:"0 auto 12px",display:"block"}}/>Nenhum lançamento em {MFL[mes-1]} de {ano}.</div>
         :<div style={{display:"flex",flexDirection:"column",gap:10}}>
           {all.map(e=>{
             const isSch=e._t==="s",c=isSch?e.contrato:null;
@@ -3065,7 +3058,6 @@ function App(){
     {id:"inicio",label:"Início",icon:LayoutDashboard},
     {id:"contratos",label:"Contratos",icon:FileText},
     {id:"pagamentos",label:"Pagamentos",icon:Wallet},
-    {id:"receitas",label:"Receitas",icon:CircleDollarSign},
     {id:"dativas",label:"Dativos",icon:Scale},
     {id:"contador",label:"Contador",icon:FileCheck},
     {id:"custos",label:"Custos",icon:Building2},
@@ -3159,7 +3151,6 @@ function App(){
           :tab==="audiencias"   ?<TabAudiencias T={T} audiencias={audiencias} setAudiencias={setAudiencias} contracts={contracts} manual={manual} clientesExtra={clientesExtra}/>
           :tab==="contratos"    ?<TabContratos T={T} contracts={contracts} setContracts={setContracts} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} parceiros={parceiros}/>
           :tab==="pagamentos"   ?<TabPagamentos T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros}/>
-          :tab==="receitas"    ?<TabPagamentos modo="receitas" T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} parceiros={parceiros}/>
           :tab==="dativas"     ?<TabDativas T={T} dativas={dativas} setDativas={setDativas} contracts={contracts} manual={manual}/>
           :tab==="contador"    ?<TabContador T={T} contracts={contracts} setContracts={setContracts} manual={manual} setManual={setManual} dativas={dativas} setDativas={setDativas} costs={costs} setCosts={setCosts}/>
           :tab==="custos"       ?<CostsTab T={T} contracts={contracts} manual={manual} costs={costs} setCosts={setCosts}/>
