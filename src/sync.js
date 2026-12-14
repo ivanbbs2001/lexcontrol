@@ -58,7 +58,8 @@ export function normalizarDoc(d = {}, parceirosPadrao = []) {
   const arr = v => (Array.isArray(v) ? v : []);
   return {
     contracts: arr(d.contracts),
-    costs: arr(d.costs),
+    // categoria "Aluguel" foi renomeada para "Condomínio"; lançamentos antigos são migrados
+    costs: arr(d.costs).map(c => (c && c.categoria === "Aluguel" ? { ...c, categoria: "Condomínio" } : c)),
     manual: arr(d.manual),
     clientesExtra: arr(d.clientesExtra),
     contatos: d.contatos && typeof d.contatos === "object" ? d.contatos : {},

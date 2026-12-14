@@ -71,7 +71,7 @@ const THEMES={
 ═══════════════════════════════════════════════════════ */
 const MFL=["Janeiro","Fevereiro","Março","Abril","Maio","Junho","Julho","Agosto","Setembro","Outubro","Novembro","Dezembro"];
 const MFS=["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
-const COST_CATS=["Aluguel","Energia","Internet","Telefone","Software","Pessoal","Contabilidade","Material de Escritório","Transporte","Outros"];
+const COST_CATS=["Condomínio","Energia","Internet","Telefone","Software","Pessoal","Contabilidade","Material de Escritório","Transporte","Outros"];
 const AREAS=["Cível","Previdenciária","Penal / Criminal","Trabalhista","Administrativa","Consumidor","Família e Sucessões","Tributária / Fiscal","Empresarial","Imobiliária","Ambiental","Eleitoral","Militar","Internacional","Outro"];
 const FORMAS=["PIX","Boleto","Transferência","Dinheiro","Cartão de Crédito","Cartão de Débito","Cheque","Outro"];
 const AREA_COLORS={"Cível":"#3b82f6","Previdenciária":"#10b981","Penal / Criminal":"#ef4444","Trabalhista":"#f59e0b","Administrativa":"#8b5cf6","Consumidor":"#06b6d4","Família e Sucessões":"#ec4899","Tributária / Fiscal":"#f97316","Empresarial":"#6366f1","Imobiliária":"#84cc16","Ambiental":"#14b8a6","Outro":"#94a3b8"};
@@ -82,7 +82,7 @@ const STATUS_CFG={
   pago_pendente:{label:"Pago · Serviço Pendente",icon:AlertTriangle,color:"#a78bfa"},
 };
 const StatusIcon=({status,size=13})=>{const st=STATUS_CFG[status]||STATUS_CFG.pendente;const I=st.icon;return <I size={size} color={st.color} style={{flexShrink:0}}/>;};
-const COST_ICON={"Aluguel":Home,"Energia":Zap,"Internet":Globe,"Telefone":Smartphone,"Software":Laptop,"Pessoal":UserRound,"Contabilidade":Calculator,"Material de Escritório":Paperclip,"Transporte":Car,"Outros":Pin};
+const COST_ICON={"Condomínio":Home,"Energia":Zap,"Internet":Globe,"Telefone":Smartphone,"Software":Laptop,"Pessoal":UserRound,"Contabilidade":Calculator,"Material de Escritório":Paperclip,"Transporte":Car,"Outros":Pin};
 const CostIcon=({cat,size=15,color})=>{const I=COST_ICON[cat]||Pin;return <I size={size} color={color} style={{flexShrink:0}}/>;};
 
 const AI_PROMPT=`Você é especialista em contratos jurídicos brasileiros.
@@ -1138,7 +1138,7 @@ function TabCustos({T,contracts,setContracts,manual,mes:curMes,ano:curAno}){
   const [mes,setMes]=useState(now.getMonth()+1);const [ano,setAno]=useState(now.getFullYear());
   const [costs,_setCosts]=useState([]);
   const [showForm,setShowForm]=useState(false);
-  const [form,setForm]=useState({descricao:"",categoria:"Aluguel",valor:"",recorrente:false,mes:now.getMonth()+1,ano:now.getFullYear(),pago:false});
+  const [form,setForm]=useState({descricao:"",categoria:"Condomínio",valor:"",recorrente:false,mes:now.getMonth()+1,ano:now.getFullYear(),pago:false});
   const [editId,setEditId]=useState(null);
   const [costsData,setCostsData]=useState([]);
   // costsData is passed from parent via prop; we need a different approach
@@ -1151,7 +1151,7 @@ function CostsTab({T,contracts,manual,costs,setCosts}){
   const now=new Date();
   const [mes,setMes]=useState(now.getMonth()+1);const [ano,setAno]=useState(now.getFullYear());
   const [showForm,setShowForm]=useState(false);
-  const [form,setForm]=useState({descricao:"",categoria:"Aluguel",valor:"",recorrente:false,mes:now.getMonth()+1,ano:now.getFullYear(),pago:false,dataPagamento:""});
+  const [form,setForm]=useState({descricao:"",categoria:"Condomínio",valor:"",recorrente:false,mes:now.getMonth()+1,ano:now.getFullYear(),pago:false,dataPagamento:""});
   const [editId,setEditId]=useState(null);
   const monthly=costs.filter(c=>c.mes===mes&&c.ano===ano);
   const years=Array.from({length:6},(_,i)=>now.getFullYear()-2+i);
@@ -1172,7 +1172,7 @@ function CostsTab({T,contracts,manual,costs,setCosts}){
     else{const base={...form,id:genId(),valor:fmtN(form.valor)};
       if(form.recorrente){const all=Array.from({length:12},(_,i)=>{let m=form.mes+i,a=form.ano;while(m>12){m-=12;a++;}return{...base,id:i===0?base.id:genId(),mes:m,ano:a};});setCosts(p=>[...p,...all]);}
       else setCosts(p=>[...p,base]);}
-    setForm({descricao:"",categoria:"Aluguel",valor:"",recorrente:false,mes,ano,pago:false,dataPagamento:""});setShowForm(false);
+    setForm({descricao:"",categoria:"Condomínio",valor:"",recorrente:false,mes,ano,pago:false,dataPagamento:""});setShowForm(false);
   }
   async function delCost(id){if(!await askConfirm("Confirmar exclusão deste custo?"))return;setCosts(p=>p.filter(x=>x.id!==id));}
 
@@ -1191,7 +1191,7 @@ function CostsTab({T,contracts,manual,costs,setCosts}){
           <button className="bhov nav-arrow" onClick={()=>setAno(a=>a+1)} style={{background:T.card2,border:"none",fontSize:16,cursor:"pointer",color:T.accent,padding:"2px 8px",lineHeight:1,borderRadius:6,fontWeight:700}}>›</button>
         </div>
         <div style={{flex:1}}/>
-        <Btn T={T} onClick={()=>{setEditId(null);setForm({descricao:"",categoria:"Aluguel",valor:"",recorrente:false,mes,ano,pago:false,dataPagamento:""});setShowForm(true);}}>+ Novo Custo</Btn>
+        <Btn T={T} onClick={()=>{setEditId(null);setForm({descricao:"",categoria:"Condomínio",valor:"",recorrente:false,mes,ano,pago:false,dataPagamento:""});setShowForm(true);}}>+ Novo Custo</Btn>
       </div>
 
       {/* COMPENSAÇÃO — receita vs custos */}
