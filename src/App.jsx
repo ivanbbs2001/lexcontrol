@@ -2791,11 +2791,20 @@ const TIPOS_MENSAGEM=[
   {k:"confirma_horario",l:"Confirmação de horário de atendimento"},
   {k:"lembrete_audiencia",l:"Lembrete de audiência"},
 ];
-function EnviarMensagemCliente({T,tipo,clientes,onClose}){
+function EnviarMensagemCliente({T,tipo,clientes,contracts=[],onClose}){
   const [nome,setNome]=useState("");
   const [msg,setMsg]=useState("");
   const [erro,setErro]=useState("");
+  const [aviso,setAviso]=useState("");
   const enc=clientes.find(c=>c.nome.trim().toLowerCase()===nome.trim().toLowerCase());
+  // cobrança em atraso: ao escolher o cliente, traz as parcelas vencidas dele
+  useEffect(()=>{
+    if(tipo.k!=="cobranca_atraso"||!enc){setAviso("");return;}
+    const doCliente=contracts.filter(c=>(c.cliente||"").trim().toLowerCase()===enc.nome.trim().toLowerCase());
+    const textos=doCliente.map(c=>mensagemCobranca(c)).filter(Boolean).map(m=>m.texto);
+    if(textos.length){setMsg(textos.join("\n\n"));setAviso("");}
+    else{setMsg("");setAviso("Este cliente não tem parcelas vencidas.");}
+  },[enc?.nome,tipo.k]);
   function enviar(){
     if(!enc){setErro("Escolha um cliente cadastrado na lista.");return;}
     const d=(enc.telefone||"").replace(/\D/g,"");
@@ -2818,6 +2827,7 @@ function EnviarMensagemCliente({T,tipo,clientes,onClose}){
       <label style={lbl}>Mensagem</label>
       <textarea value={msg} onChange={e=>setMsg(e.target.value)} rows={10} placeholder="A mensagem será pré-preenchida futuramente."
         style={{width:"100%",boxSizing:"border-box",background:T.inp,border:`1px solid ${T.border2}`,borderRadius:8,padding:"10px 12px",color:T.text,fontSize:14,lineHeight:1.5,resize:"vertical"}}/>
+      {aviso&&<div style={{fontSize:12,color:T.muted,marginTop:8}}>{aviso}</div>}
       {erro&&<div style={{fontSize:12,color:T.dangerText,marginTop:10}}>{erro}</div>}
     </Modal>,document.body);
 }
@@ -2927,7 +2937,7 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
           <div style={{display:"flex",flexDirection:"column",gap:8}}>
             {TIPOS_MENSAGEM.map(t=><Btn key={t.k} T={T} variant="ghost" onClick={()=>setMsgTipo(t)} style={{justifyContent:"flex-start"}}>{t.l}</Btn>)}
           </div>
-          {msgTipo&&<EnviarMensagemCliente T={T} tipo={msgTipo} clientes={clientesMsg} onClose={()=>setMsgTipo(null)}/>}
+          {msgTipo&&<EnviarMensagemCliente T={T} tipo={msgTipo} clientes={clientesMsg} contracts={contracts} onClose={()=>setMsgTipo(null)}/>}
         </Card>
         <Card>
           <Titulo icon={Clock3} color={semAtualizacao.length?T.warnText:T.muted}>Clientes sem atualização {semAtualizacao.length>0&&`· ${semAtualizacao.length}`}</Titulo>
