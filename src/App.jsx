@@ -1,5 +1,6 @@
 
 import {useState,useEffect,useRef} from "react";
+import {createPortal} from "react-dom";
 import Chart from "chart.js/auto";
 import mammoth from "mammoth/mammoth.browser";
 import {db,WS,auth,USUARIOS} from "./firebase";
@@ -2804,7 +2805,8 @@ function EnviarMensagemCliente({T,tipo,clientes,onClose}){
     onClose();
   }
   const lbl={fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:5,display:"block"};
-  return(
+  // renderizado fora do cartão: dentro dele, o efeito de hover (card-lift) mexe no posicionamento do modal e faz piscar
+  return createPortal(
     <Modal T={T} title={tipo.l} sub="Confira o nome e a mensagem antes de abrir o WhatsApp Web" onClose={onClose} width={560}
       footer={<><Btn T={T} variant="secondary" onClick={onClose}>Cancelar</Btn><Btn T={T} onClick={enviar}>Abrir no WhatsApp Web</Btn></>}>
       <label style={lbl}>Nome do cliente</label>
@@ -2817,7 +2819,7 @@ function EnviarMensagemCliente({T,tipo,clientes,onClose}){
       <textarea value={msg} onChange={e=>setMsg(e.target.value)} rows={10} placeholder="A mensagem será pré-preenchida futuramente."
         style={{width:"100%",boxSizing:"border-box",background:T.inp,border:`1px solid ${T.border2}`,borderRadius:8,padding:"10px 12px",color:T.text,fontSize:14,lineHeight:1.5,resize:"vertical"}}/>
       {erro&&<div style={{fontSize:12,color:T.dangerText,marginTop:10}}>{erro}</div>}
-    </Modal>);
+    </Modal>,document.body);
 }
 
 // ─── Festa da Juliana: só na página inicial, de 12 a 21 de março (5 dias antes e 4 depois do dia 17) ───
