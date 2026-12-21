@@ -2915,14 +2915,20 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(340px,1fr))",gap:14,marginBottom:14}}>
         <Card>
           {(()=>{const ate60=atrasados.filter(x=>diasAtrasoDe(x)<=60),acima=atrasados.filter(x=>diasAtrasoDe(x)>60);
-            const lista=verAcima?[...ate60,...acima]:ate60;
+            const linhaAtr=(x,i)=><Linha key={i} a={<ClienteLink nome={x.cliente}/>} b={`${x.desc} · venceu ${x.dia?`${String(x.dia).padStart(2,"0")}/`:""}${MFS[x.mes-1]}/${x.ano} · ${diasAtrasoDe(x)} dias`} c={fmt(x.valor)} cor={diasAtrasoDe(x)>60?T.dangerText:T.warnText}/>;
+            const acimaOrd=[...acima].sort((a,b)=>diasAtrasoDe(b)-diasAtrasoDe(a));
             const totAte60=ate60.reduce((a,x)=>a+x.valor,0);
             return <>
               <Titulo icon={AlertCircle} color={atrasados.length?T.dangerText:T.muted}>Em atraso até 60 dias {ate60.length>0&&`· ${ate60.length} · ${fmt(totAte60)}`}</Titulo>
-              {lista.length===0?<Vazio>Nenhuma parcela em atraso até 60 dias.</Vazio>
-                :lista.slice(0,6).map((x,i)=><Linha key={i} a={<ClienteLink nome={x.cliente}/>} b={`${x.desc} · venceu ${x.dia?`${String(x.dia).padStart(2,"0")}/`:""}${MFS[x.mes-1]}/${x.ano} · ${diasAtrasoDe(x)} dias`} c={fmt(x.valor)} cor={diasAtrasoDe(x)>60?T.dangerText:T.warnText}/>)}
-              {lista.length>6&&<div style={{fontSize:12,color:T.muted,paddingTop:8}}>+ {lista.length-6} outras em Pagamentos</div>}
+              {ate60.length===0?<Vazio>Nenhuma parcela em atraso até 60 dias.</Vazio>
+                :ate60.slice(0,6).map(linhaAtr)}
+              {ate60.length>6&&<div style={{fontSize:12,color:T.muted,paddingTop:8}}>+ {ate60.length-6} outras em Pagamentos</div>}
               {acima.length>0&&<div style={{marginTop:10}}><Btn T={T} variant="ghost" onClick={()=>setVerAcima(v=>!v)}>{verAcima?"Ocultar atrasos acima de 60 dias":`Mostrar ${acima.length} com mais de 60 dias`}</Btn></div>}
+              {verAcima&&<div style={{marginTop:10,borderTop:`1px solid ${T.border}`,paddingTop:8}}>
+                <div style={{fontSize:11,color:T.dangerText,fontWeight:700,marginBottom:4}}>ACIMA DE 60 DIAS · {acima.length} · {fmt(acima.reduce((a,x)=>a+x.valor,0))}</div>
+                {acimaOrd.slice(0,10).map(linhaAtr)}
+                {acimaOrd.length>10&&<div style={{fontSize:12,color:T.muted,paddingTop:8}}>+ {acimaOrd.length-10} outras em Pagamentos</div>}
+              </div>}
               {atrasados.length>0&&<div style={{marginTop:12}}><Btn T={T} variant="ghost" onClick={()=>setTab("pagamentos")}>Ver pagamentos</Btn></div>}
             </>;})()}
         </Card>
