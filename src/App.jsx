@@ -2628,8 +2628,8 @@ const ClienteLink=({nome,style,children})=>nome&&String(nome).trim()
   :<span>—</span>;
 const semAcento=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 const itensPagamento=(contracts,manual,dativas=[])=>[
-  ...contracts.flatMap(c=>(c.schedule||[]).map(x=>{const v=fmtN(x.valor),pct=c.parceiroId?fmtN(c.parceiroPct):0;return{cliente:c.cliente,desc:x.descricao||"Parcela",mes:x.mes,ano:x.ano,valor:v,julia:v*(100-pct)/100,pago:!!x.pago};})),
-  ...manual.map(p=>{const v=fmtN(p.valor),pct=p.temParceria?fmtN(p.percCoAdv):0;return{cliente:p.cliente,desc:p.descricao||"Pagamento",mes:p.mes,ano:p.ano,valor:v,julia:v*(100-pct)/100,pago:!!p.pago,tipoReceita:p.tipoReceita||""};}),
+  ...contracts.flatMap(c=>(c.schedule||[]).map(x=>{const v=fmtN(x.valor),pct=c.parceiroId?fmtN(c.parceiroPct):0;return{cliente:c.cliente,desc:x.descricao||"Parcela",mes:x.mes,ano:x.ano,dia:x.dia,valor:v,julia:v*(100-pct)/100,pago:!!x.pago};})),
+  ...manual.map(p=>{const v=fmtN(p.valor),pct=p.temParceria?fmtN(p.percCoAdv):0;return{cliente:p.cliente,desc:p.descricao||"Pagamento",mes:p.mes,ano:p.ano,dia:p.dia,valor:v,julia:v*(100-pct)/100,pago:!!p.pago,tipoReceita:p.tipoReceita||""};}),
   // dativos entram como recebidos no mês do crédito, pela totalidade do bruto
   ...dativas.map(d=>{const v=numBR(d.valorBruto),dt=String(d.dataRecebimento||"");return{cliente:"Dativo",desc:"Honorários dativos",mes:Number(dt.slice(5,7)),ano:Number(dt.slice(0,4)),valor:v,julia:v,pago:true,tipoReceita:"Dativo"};}),
 ].filter(x=>x.mes&&x.ano);
@@ -2778,6 +2778,48 @@ function GraficoDozeMeses({T,contracts,manual,costs,dativas}){
 }
 
 /* ═══ PAINEL INICIAL ═══ */
+// ─── Vencimento e dias de atraso ───
+const vencimentoDe=x=>new Date(Number(x.ano),Number(x.mes)-1,Number(x.dia)||new Date(Number(x.ano),Number(x.mes),0).getDate());
+const diasAtrasoDe=x=>Math.floor((new Date(new Date().setHours(0,0,0,0))-vencimentoDe(x))/864e5);
+const dataCurta=d=>`${String(d.getDate()).padStart(2,"0")}/${String(d.getMonth()+1).padStart(2,"0")}`;
+
+// ─── Enviar mensagem para clientes (WhatsApp Web) ───
+const TIPOS_MENSAGEM=[
+  {k:"cobranca_dia",l:"Cobrança para pagamento em dia"},
+  {k:"cobranca_atraso",l:"Cobrança para pagamento em atraso"},
+  {k:"confirma_horario",l:"Confirmação de horário de atendimento"},
+  {k:"lembrete_audiencia",l:"Lembrete de audiência"},
+];
+function EnviarMensagemCliente({T,tipo,clientes,onClose}){
+  const [nome,setNome]=useState("");
+  const [msg,setMsg]=useState("");
+  const [erro,setErro]=useState("");
+  const enc=clientes.find(c=>c.nome.trim().toLowerCase()===nome.trim().toLowerCase());
+  function enviar(){
+    if(!enc){setErro("Escolha um cliente cadastrado na lista.");return;}
+    const d=(enc.telefone||"").replace(/\D/g,"");
+    if(!d){setErro("Este cliente não tem telefone cadastrado.");return;}
+    const num=d.length===10||d.length===11?"55"+d:d;
+    window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`,"_blank");
+    onClose();
+  }
+  const lbl={fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:5,display:"block"};
+  return(
+    <Modal T={T} title={tipo.l} sub="Confira o nome e a mensagem antes de abrir o WhatsApp Web" onClose={onClose} width={560}
+      footer={<><Btn T={T} variant="secondary" onClick={onClose}>Cancelar</Btn><Btn T={T} onClick={enviar}>Abrir no WhatsApp Web</Btn></>}>
+      <label style={lbl}>Nome do cliente</label>
+      <input list="dl-clientes-msg" value={nome} onChange={e=>{setNome(e.target.value);setErro("");}} placeholder="Digite o nome do cliente" autoFocus
+        style={{width:"100%",boxSizing:"border-box",background:T.inp,border:`1px solid ${T.border2}`,borderRadius:8,padding:"9px 11px",color:T.text,fontSize:14,marginBottom:6}}/>
+      <datalist id="dl-clientes-msg">{clientes.map(c=><option key={c.nome} value={c.nome}/>)}</datalist>
+      {nome&&!enc&&<div style={{fontSize:11,color:T.muted,marginBottom:12}}>Continue digitando e escolha um cliente da lista.</div>}
+      {enc&&<div style={{fontSize:11,color:T.muted,marginBottom:12}}>Telefone: {enc.telefone||"não cadastrado"}</div>}
+      <label style={lbl}>Mensagem</label>
+      <textarea value={msg} onChange={e=>setMsg(e.target.value)} rows={10} placeholder="A mensagem será pré-preenchida futuramente."
+        style={{width:"100%",boxSizing:"border-box",background:T.inp,border:`1px solid ${T.border2}`,borderRadius:8,padding:"10px 12px",color:T.text,fontSize:14,lineHeight:1.5,resize:"vertical"}}/>
+      {erro&&<div style={{fontSize:12,color:T.dangerText,marginTop:10}}>{erro}</div>}
+    </Modal>);
+}
+
 // ─── Festa da Juliana: só na página inicial, de 12 a 21 de março (5 dias antes e 4 depois do dia 17) ───
 function dentroFestaJuliana(d){const y=d.getFullYear();return d>=new Date(y,2,12)&&d<new Date(y,2,22);}
 function FestaJuliana({T}){
@@ -2792,6 +2834,12 @@ function FestaJuliana({T}){
     </div>);
 }
 function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,setTab,dativas=[]}){
+  const [verAcima,setVerAcima]=useState(false);
+  const [msgTipo,setMsgTipo]=useState(null);
+  const clientesMsg=(()=>{const m=new Map();
+    contracts.forEach(c=>{if(c.cliente)m.set(c.cliente.trim().toLowerCase(),{nome:c.cliente.trim(),telefone:c.telefone||""});});
+    (clientesExtra||[]).forEach(c=>{if(!c.nome)return;const k=c.nome.trim().toLowerCase();const old=m.get(k);m.set(k,{nome:c.nome.trim(),telefone:c.telefone||old?.telefone||""});});
+    return[...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));})();
   const now=new Date(),mes=now.getMonth()+1,ano=now.getFullYear(),cur=ano*12+mes;
   const itens=itensPagamento(contracts,manual,dativas);
   const doMes=itens.filter(x=>x.mes===mes&&x.ano===ano);
@@ -2854,23 +2902,30 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
 
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(340px,1fr))",gap:14,marginBottom:14}}>
         <Card>
-          <Titulo icon={AlertCircle} color={atrasados.length?T.dangerText:T.muted}>Em atraso {atrasados.length>0&&`· ${atrasados.length} · ${fmt(totAtraso)}`}</Titulo>
-          {atrasados.length===0?<Vazio>Nenhuma parcela em atraso.</Vazio>
-            :atrasados.slice(0,6).map((x,i)=><Linha key={i} a={<ClienteLink nome={x.cliente}/>} b={`${x.desc} · ${MFS[x.mes-1]}/${x.ano}`} c={fmt(x.valor)} cor={T.dangerText}/>)}
-          {atrasados.length>6&&<div style={{fontSize:12,color:T.muted,paddingTop:8}}>+ {atrasados.length-6} outras em Pagamentos</div>}
-          {atrasados.length>0&&<div style={{marginTop:12}}><Btn T={T} variant="ghost" onClick={()=>setTab("pagamentos")}>Ver pagamentos</Btn></div>}
+          {(()=>{const ate60=atrasados.filter(x=>diasAtrasoDe(x)<=60),acima=atrasados.filter(x=>diasAtrasoDe(x)>60);
+            const lista=verAcima?[...ate60,...acima]:ate60;
+            const totAte60=ate60.reduce((a,x)=>a+x.valor,0);
+            return <>
+              <Titulo icon={AlertCircle} color={atrasados.length?T.dangerText:T.muted}>Em atraso até 60 dias {ate60.length>0&&`· ${ate60.length} · ${fmt(totAte60)}`}</Titulo>
+              {lista.length===0?<Vazio>Nenhuma parcela em atraso até 60 dias.</Vazio>
+                :lista.slice(0,6).map((x,i)=><Linha key={i} a={<ClienteLink nome={x.cliente}/>} b={`${x.desc} · venceu ${x.dia?`${String(x.dia).padStart(2,"0")}/`:""}${MFS[x.mes-1]}/${x.ano} · ${diasAtrasoDe(x)} dias`} c={fmt(x.valor)} cor={diasAtrasoDe(x)>60?T.dangerText:T.warnText}/>)}
+              {lista.length>6&&<div style={{fontSize:12,color:T.muted,paddingTop:8}}>+ {lista.length-6} outras em Pagamentos</div>}
+              {acima.length>0&&<div style={{marginTop:10}}><Btn T={T} variant="ghost" onClick={()=>setVerAcima(v=>!v)}>{verAcima?"Ocultar atrasos acima de 60 dias":`Mostrar ${acima.length} com mais de 60 dias`}</Btn></div>}
+              {atrasados.length>0&&<div style={{marginTop:12}}><Btn T={T} variant="ghost" onClick={()=>setTab("pagamentos")}>Ver pagamentos</Btn></div>}
+            </>;})()}
         </Card>
         <Card>
           <Titulo icon={CalendarClock}>A receber neste mês {proximos.length>0&&`· ${proximos.length}`}</Titulo>
           {proximos.length===0?<Vazio>Nada pendente para {MFL[mes-1]}.</Vazio>
-            :proximos.slice(0,6).map((x,i)=><Linha key={i} a={<ClienteLink nome={x.cliente}/>} b={x.desc} c={fmt(x.valor)} cor={T.warnText}/>)}
+            :proximos.slice(0,6).map((x,i)=><Linha key={i} a={<ClienteLink nome={x.cliente}/>} b={`${x.desc}${x.dia?` · vence ${String(x.dia).padStart(2,"0")}/${String(mes).padStart(2,"0")}`:""}`} c={fmt(x.valor)} cor={T.warnText}/>)}
           {proximos.length>6&&<div style={{fontSize:12,color:T.muted,paddingTop:8}}>+ {proximos.length-6} outros</div>}
         </Card>
         <Card>
-          <Titulo icon={Gavel} color={proxAud.some(a=>diasAte(a.data)<=1)?T.warnText:T.muted}>Audiências nos próximos 7 dias {proxAud.length>0&&`· ${proxAud.length}`}</Titulo>
-          {proxAud.length===0?<Vazio>Nenhuma audiência nesta semana.</Vazio>
-            :proxAud.slice(0,5).map(a=><Linha key={a.id} a={<ClienteLink nome={a.cliente}/>} b={`${a.tipo}${a.local?" · "+a.local:""}`} c={`${rotuloDias(diasAte(a.data))}${a.hora?" "+a.hora:""}`} cor={diasAte(a.data)<=1?T.warnText:T.accent}/>)}
-          <div style={{marginTop:12}}><Btn T={T} variant="ghost" onClick={()=>setTab("audiencias")}>Ver audiências</Btn></div>
+          <Titulo icon={MessageCircle}>Enviar mensagem para clientes</Titulo>
+          <div style={{display:"flex",flexDirection:"column",gap:8}}>
+            {TIPOS_MENSAGEM.map(t=><Btn key={t.k} T={T} variant="ghost" onClick={()=>setMsgTipo(t)} style={{justifyContent:"flex-start"}}>{t.l}</Btn>)}
+          </div>
+          {msgTipo&&<EnviarMensagemCliente T={T} tipo={msgTipo} clientes={clientesMsg} onClose={()=>setMsgTipo(null)}/>}
         </Card>
         <Card>
           <Titulo icon={Clock3} color={semAtualizacao.length?T.warnText:T.muted}>Clientes sem atualização {semAtualizacao.length>0&&`· ${semAtualizacao.length}`}</Titulo>
