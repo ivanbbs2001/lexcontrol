@@ -16,7 +16,9 @@ export async function listBackups() {
 export async function runAutoBackup(payload) {
   const all = await listBackups();
   const last = all[0];
-  if (last && Date.now() - new Date(last.data.savedAt || 0).getTime() < EVERY_DAYS * 864e5) return false;
+  // backups feitos antes de os Dativos entrarem são refeitos sem esperar a semana
+  const incompleto = last && !Array.isArray(last.data.dativas);
+  if (last && !incompleto && Date.now() - new Date(last.data.savedAt || 0).getTime() < EVERY_DAYS * 864e5) return false;
   const today = new Date();
   const id = `backup-${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
   await col().doc(id).set(payload);

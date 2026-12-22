@@ -4,6 +4,7 @@
 import JSZip from "jszip";
 
 import { MODELOS_CONTRATO, MODELOS_PROCURACAO, MODELO_HIPO, num } from "./docConfig";
+import { pctNum } from "./valores";
 export { MODELOS_CONTRATO, MODELOS_PROCURACAO, MODELO_HIPO, num };
 
 const BL = "________________";
@@ -42,7 +43,7 @@ export function moeda(v) {
   return `R$ ${fmt} (${ext || "zero reais"})`;
 }
 export const percentual = v => {
-  const n = num(v); if (!n) return `${BL}% (${BL})`;
+  const n = pctNum(v); if (!n) return `${BL}% (${BL})`;
   const [i, f] = String(n).split(".");
   return `${n.toLocaleString("pt-BR")}% (${extenso(i)}${f ? " vírgula " + f.split("").map(d => U[+d]).join(" ") : ""} por cento)`;
 };

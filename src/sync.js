@@ -3,6 +3,8 @@
 // Ao gravar, só as alterações feitas localmente em relação à base são aplicadas
 // sobre o que está no servidor agora. Assim uma aba antiga não apaga o trabalho de outra.
 
+import { semIdsRepetidos } from "./valores.js";
+
 export const LISTAS = ["contracts", "costs", "manual", "clientesExtra", "audiencias", "parceiros", "dativas"];
 
 // JSON com chaves ordenadas: comparação estável entre aparelhos
@@ -55,9 +57,13 @@ export function mergeDoc(base, local, remote) {
 }
 
 export function normalizarDoc(d = {}, parceirosPadrao = []) {
-  const arr = v => (Array.isArray(v) ? v : []);
+  const arr = v => (Array.isArray(v) ? semIdsRepetidos(v) : []);
   return {
-    contracts: arr(d.contracts),
+    contracts: arr(d.contracts).map(c => {
+      if (!c || !Array.isArray(c.schedule)) return c;
+      const schedule = semIdsRepetidos(c.schedule);
+      return schedule === c.schedule ? c : { ...c, schedule };
+    }),
     // categoria "Aluguel" foi renomeada para "Condomínio"; lançamentos antigos são migrados
     costs: arr(d.costs).map(c => (c && c.categoria === "Aluguel" ? { ...c, categoria: "Condomínio" } : c)),
     manual: arr(d.manual),
