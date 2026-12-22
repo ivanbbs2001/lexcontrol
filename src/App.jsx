@@ -2797,7 +2797,7 @@ const TIPOS_MENSAGEM=[
 const TEXTOS_MENSAGEM={
   cobranca_dia:(nome)=>`Olá, ${nome}! Tudo bem?
 
-Passando para lembrar que vence hoje o pagamento do valor de entrada dos honorários referente ao seu processo, no valor de *R$ 500,00*.
+Passando para lembrar que vence hoje o pagamento do valor dos honorários referente ao seu processo, no valor de *R$ 500,00*.
 
 Chave PIX para pagamento:
 *45991141317*
