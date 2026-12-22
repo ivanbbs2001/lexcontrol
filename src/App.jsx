@@ -175,7 +175,7 @@ function mensagemCobranca(c){
 O financeiro me cobrou dos honorários referente *${ref}*, no valor total de *${fmt(total)}*. Não encontraram o pagamento dos valores em dia, que seriam o montante de *${fmt(aberto)}*. Caso você já tenha realizado, você pode me enviar o comprovante, por gentileza?
 
 Caso você precise ainda fazer o pagamento, aqui está a chave PIX:
-${PIX_COBRANCA}
+*${PIX_COBRANCA}*
 
 Importante: ao efetuar o pagamento, confira se o nome que aparece é o *Juliana Gomes Savi*, para garantir que a transferência foi feita corretamente.
 
@@ -2797,10 +2797,10 @@ const TIPOS_MENSAGEM=[
 const TEXTOS_MENSAGEM={
   cobranca_dia:(nome)=>`Olá, ${nome}! Tudo bem?
 
-Passando para lembrar que vence hoje o pagamento do valor de entrada dos honorários referente ao seu processo, no valor de *R$ 500,00*.
+Passando para lembrar que vence hoje o pagamento do valor dos honorários referente ao seu processo, no valor de *R$ 500,00*.
 
 Chave PIX para pagamento:
-45991141317
+*45991141317*
 
 Importante: ao efetuar o pagamento, confira se o nome que aparece é o *Juliana Gomes Savi*, para garantir que a transferência foi feita corretamente.
 
