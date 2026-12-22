@@ -2847,6 +2847,7 @@ function FestaJuliana({T}){
 }
 function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,setTab,dativas=[]}){
   const [verAcima,setVerAcima]=useState(false);
+  const [verTodosReceber,setVerTodosReceber]=useState(false);
   const [msgTipo,setMsgTipo]=useState(null);
   const clientesMsg=(()=>{const m=new Map();
     contracts.forEach(c=>{if(c.cliente)m.set(c.cliente.trim().toLowerCase(),{nome:c.cliente.trim(),telefone:c.telefone||""});});
@@ -2935,8 +2936,8 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
         <Card>
           <Titulo icon={CalendarClock}>A receber neste mês {proximos.length>0&&`· ${proximos.length}`}</Titulo>
           {proximos.length===0?<Vazio>Nada pendente para {MFL[mes-1]}.</Vazio>
-            :proximos.slice(0,6).map((x,i)=><Linha key={i} a={<ClienteLink nome={x.cliente}/>} b={`${x.desc}${x.dia?` · vence ${String(x.dia).padStart(2,"0")}/${String(mes).padStart(2,"0")}`:""}`} c={fmt(x.valor)} cor={T.warnText}/>)}
-          {proximos.length>6&&<div style={{fontSize:12,color:T.muted,paddingTop:8}}>+ {proximos.length-6} outros</div>}
+            :(verTodosReceber?[...proximos].sort((a,b)=>(a.dia||99)-(b.dia||99)):proximos.slice(0,6)).map((x,i)=><Linha key={i} a={<ClienteLink nome={x.cliente}/>} b={`${x.desc}${x.dia?` · vence ${String(x.dia).padStart(2,"0")}/${String(mes).padStart(2,"0")}`:""}`} c={fmt(x.valor)} cor={T.warnText}/>)}
+          {proximos.length>6&&<div style={{marginTop:8}}><Btn T={T} variant="ghost" onClick={()=>setVerTodosReceber(v=>!v)}>{verTodosReceber?"Mostrar menos":`Ver todos (+${proximos.length-6})`}</Btn></div>}
         </Card>
         <Card>
           <Titulo icon={MessageCircle}>Enviar mensagem para clientes</Titulo>
