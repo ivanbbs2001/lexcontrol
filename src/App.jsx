@@ -154,7 +154,7 @@ const PhoneLink=({phone})=>{
    CONTRATO FORM
 ═══════════════════════════════════════════════════════ */
 /* ── cobrança de parcelas em atraso ── */
-const PIX_COBRANCA="45-99114-1317";
+const PIX_COBRANCA="45991141317";
 const parcelaVenceEm=s=>new Date(Number(s.ano),Number(s.mes)-1,Number(s.dia)||new Date(Number(s.ano),Number(s.mes),0).getDate());
 const isAtrasada=s=>!s.pago&&!!s.ano&&!!s.mes&&parcelaVenceEm(s)<new Date(new Date().setHours(0,0,0,0));
 const valorAtrasado=c=>c.pagamentoFuturo?0:(c.schedule||[]).filter(isAtrasada).reduce((a,s)=>a+fmtN(s.valor),0);
