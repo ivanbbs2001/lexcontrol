@@ -12,6 +12,8 @@ import {MODELOS_CONTRATO,MODELOS_PROCURACAO,num} from "./docConfig";
 import {runAutoBackup,listBackups,backupPayload} from "./backup";
 import {mergeDoc,normalizarDoc,J} from "./sync";
 import {calcDativa,processosDe,anoDeData} from "./dativa";
+import {valorNum,pctNum,valorCampo,novoId,valoresSuspeitos} from "./valores";
+import {textoCobrancaDia,textoHorario,textoAudiencia,pendenciasMensagem} from "./textosMensagem";
 
 /* ═══════════════════════════════════════════════════════
    THEMES
@@ -94,9 +96,9 @@ Se não encontrar, deixe como string vazia.`;
 /* ═══════════════════════════════════════════════════════
    HELPERS
 ═══════════════════════════════════════════════════════ */
-const genId=()=>Date.now()+Math.floor(Math.random()*9999);
-const fmt=v=>{const n=parseFloat(String(v??0).replace(/[^\d.,-]/g,"").replace(",","."));return isNaN(n)?(String(v)||"—"):n.toLocaleString("pt-BR",{style:"currency",currency:"BRL"});};
-const fmtN=v=>parseFloat(String(v??0).replace(/[^\d.,-]/g,"").replace(",","."))||0;
+const genId=novoId;
+const fmt=v=>/\d/.test(String(v??0))?valorNum(v??0).toLocaleString("pt-BR",{style:"currency",currency:"BRL"}):(String(v)||"—");
+const fmtN=valorNum;
 const fmtTel=v=>{let d=String(v||"").replace(/\D/g,"");if(d.length>11&&d.startsWith("55"))d=d.slice(2);d=d.slice(0,11);if(!d)return "";if(d.length<=2)return "("+d;const r=d.slice(2);return `(${d.slice(0,2)}) ${r.length>4?r.slice(0,-4)+"-"+r.slice(-4):r}`;};
 const waLink=phone=>{const d=phone.replace(/\D/g,"");const num=d.length===11||d.length===10?"55"+d:d;return`https://wa.me/${num}`;};
 const ADV_PRINCIPAL = "Juliana";
@@ -158,6 +160,8 @@ const PIX_COBRANCA="45991141317";
 const parcelaVenceEm=s=>new Date(Number(s.ano),Number(s.mes)-1,Number(s.dia)||new Date(Number(s.ano),Number(s.mes),0).getDate());
 const isAtrasada=s=>!s.pago&&!!s.ano&&!!s.mes&&parcelaVenceEm(s)<new Date(new Date().setHours(0,0,0,0));
 const valorAtrasado=c=>c.pagamentoFuturo?0:(c.schedule||[]).filter(isAtrasada).reduce((a,s)=>a+fmtN(s.valor),0);
+// marca/desmarca como pago, sempre com a data (o Contador depende dela)
+const alternaPago=x=>({...x,pago:!x.pago,dataPgto:!x.pago?(x.dataPgto||toISO0()):""});
 function mensagemCobranca(c){
   if(c.pagamentoFuturo)return null;
   const sched=c.schedule||[];
@@ -187,7 +191,7 @@ Juliana Savi`;
 }
 
 function TabelaHonorarios({T,data,onToggle,onRemove,onCobrar}){
-  const parcPct=data.parceiroId?fmtN(data.parceiroPct):0;
+  const parcPct=data.parceiroId?pctNum(data.parceiroPct):0;
   const julPct=100-parcPct;
   const sched=data.schedule||[];
   const tot=sched.reduce((a,x)=>a+fmtN(x.valor),0);
@@ -228,14 +232,14 @@ function TabelaHonorarios({T,data,onToggle,onRemove,onCobrar}){
 
 function CForm({T,data,set,nA,sA,nS,sS,parceiros=[],clientesCad=[]}){
   function addS(){if(!nS.valor)return;set(d=>({...d,schedule:[...(d.schedule||[]),{id:genId(),...nS,valor:fmtN(nS.valor)}]}));sS({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});}
-  function togS(sid){set(d=>({...d,schedule:d.schedule.map(s=>s.id===sid?{...s,pago:!s.pago}:s)}));}
+  function togS(sid){set(d=>({...d,schedule:d.schedule.map(s=>s.id===sid?alternaPago(s):s)}));}
   function remS(sid){set(d=>({...d,schedule:d.schedule.filter(s=>s.id!==sid)}));}
   function escolherCliente(v){
     const k=v.trim().toLowerCase();
     const c=k?clientesCad.find(x=>x.nome.trim().toLowerCase()===k):null;
     set(d=>c?({...d,cliente:c.nome,telefone:c.telefone||"",cpf:c.cpf||"",email:c.email||""}):({...d,cliente:v}));
   }
-  const parcPct=data.parceiroId?fmtN(data.parceiroPct):0;
+  const parcPct=data.parceiroId?pctNum(data.parceiroPct):0;
   const julPct=100-parcPct;
   const total=fmtN(data.valorTotal);
   const ent=fmtN(data.entradaValor);
@@ -389,7 +393,7 @@ function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[],manua
     const receitas=manual.filter(m=>(m.parceiroId?m.parceiroId===p.id:(!!nm&&(m.coAdvogado||"").trim().toLowerCase()===nm))||nomesIndicados.has((m.cliente||"").trim().toLowerCase()))
       .sort((a,b)=>String(b.dataPgto||`${b.ano}-${String(b.mes).padStart(2,"0")}`).localeCompare(String(a.dataPgto||`${a.ano}-${String(a.mes).padStart(2,"0")}`)));
     const cobradas=receitas.filter(r=>r.tipoReceita!=="Indicação"&&fmtN(r.valor)>0);
-    const julia=cobradas.reduce((acc,r)=>{const v=fmtN(r.valor),pct=r.temParceria?fmtN(r.percCoAdv):0;return acc+v*(100-pct)/100;},0);
+    const julia=cobradas.reduce((acc,r)=>{const v=fmtN(r.valor),pct=r.temParceria?pctNum(r.percCoAdv):0;return acc+v*(100-pct)/100;},0);
     const bruto=cobradas.reduce((acc,r)=>acc+fmtN(r.valor),0);
     return{clientes,receitas,cobradas:cobradas.length,indicacoes:receitas.length-cobradas.length,julia,bruto};
   };
@@ -398,7 +402,7 @@ function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[],manua
     const do_=contracts.filter(c=>c.parceiroId===p.id);
     const por=do_.filter(c=>direcaoParceria(c,p,clientesExtra)==="por");
     const para=do_.filter(c=>direcaoParceria(c,p,clientesExtra)==="para");
-    const julia=por.reduce((acc,c)=>{const julPct=100-numBR(c.parceiroPct);return acc+(c.schedule||[]).filter(x=>x.pago).reduce((s2,x)=>s2+numBR(x.valor)*julPct/100,0);},0);
+    const julia=por.reduce((acc,c)=>{const julPct=100-pctNum(c.parceiroPct);return acc+(c.schedule||[]).filter(x=>x.pago).reduce((s2,x)=>s2+numBR(x.valor)*julPct/100,0);},0);
     return{por:por.length,para:para.length,julia};
   };
   function salvar(){
@@ -444,7 +448,7 @@ function TabParcerias({T,parceiros,setParceiros,contracts,clientesExtra=[],manua
                   {d.receitas.length===0&&<div style={{color:T.muted,fontSize:12}}>Nenhuma consulta ou indicação lançada com este parceiro.</div>}
                   {d.receitas.map(r=><div key={r.id} style={{fontSize:12,padding:"4px 0",borderBottom:`1px dashed ${T.border}`}}>
                     <b>{r.cliente||"—"}</b> · {r.tipoReceita==="Indicação"?"indicação (sem cobrança)":(r.tipoReceita?"consulta cobrada":"honorário/pagamento")} · {(r.dataPgto?r.dataPgto.split("-").reverse().join("/"):MFS[r.mes-1]+"/"+r.ano)} · {r.tipoReceita==="Indicação"?"—":fmt(fmtN(r.valor))}
-                    {r.tipoReceita!=="Indicação"&&<span style={{color:T.muted}}> · Juliana {fmt(fmtN(r.valor)*(100-(r.temParceria?fmtN(r.percCoAdv):0))/100)}</span>}
+                    {r.tipoReceita!=="Indicação"&&<span style={{color:T.muted}}> · Juliana {fmt(fmtN(r.valor)*(100-(r.temParceria?pctNum(r.percCoAdv):0))/100)}</span>}
                   </div>)}
                   {d.clientes.length>0&&<div style={{fontSize:12,marginTop:8,color:T.muted}}>Clientes cadastrados com indicação dele: {d.clientes.map(c=>c.nome).join(", ")}</div>}
                 </div>}
@@ -653,8 +657,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
   function openM(c){setModal(c);setSent({causa:"",data:""});setEditData({...c});setEditMode(false);sA({nome:"",pct:""});sS({mes:new Date().getMonth()+1,ano:new Date().getFullYear(),valor:"",descricao:"",pago:false});}
   function saveEdit(){setContracts(p=>p.map(c=>c.id===editData.id?{...editData}:c));setModal({...editData});setEditMode(false);}
   async function lancarExito(){
-    const parseBR=v=>{let t=String(v??"").trim();if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");return parseFloat(t.replace(/[^\d.-]/g,""))||0;};
-    const perc=fmtN(modal.percExito), causa=parseBR(sent.causa);
+    const perc=pctNum(modal.percExito), causa=valorNum(sent.causa);
     if(!(perc>0)){notify("Informe a % de êxito no cadastro do contrato (Editar).");return;}
     if(!(causa>0)||!sent.data){notify("Informe o valor da causa e a data da sentença.");return;}
     const DESC="Honorários de êxito (sentença)";
@@ -756,13 +759,13 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
           {editMode?<CForm T={T} data={editData} set={setEditData} nA={nA} sA={sA} nS={nS} sS={sS} parceiros={parceiros} clientesCad={clientesCad}/>
           :<div>
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10,marginBottom:14}}>
-              {[["Área",<ABadge area={modal.areaAtuacao}/>],["Objeto",modal.objeto||"—"],["Tipo do processo",modal.tipoProcesso||"—"],["Advogado",modal.advogado],["Cliente",modal.cliente],["CPF",modal.cpf||"—"],["E-mail",modal.email||"—"],["Telefone",<PhoneLink phone={modal.telefone}/>],["Nº Processo",modal.numeroProcesso||"—"],["Parceiro",modal.parceiroId?`${(parceiros||[]).find(x=>x.id===modal.parceiroId)?.nome||"—"} · ${fmtN(modal.parceiroPct)}%`:"—"],["Modo de pagamento",modal.tipoPgto==="parcelado"?"Parcelado":modal.tipoPgto==="avista"?"À vista":"—"],[modal.tipoHonor==="exito"?"Honorário":"Valor Total",modal.tipoHonor==="exito"?(modal.valorExito?fmt(totalContrato(modal))+" (êxito)":"a apurar na sentença"):(modal.tipoHonor==="misto"?fmt(fmtN(modal.valorTotal))+" fixo + "+(modal.valorExito?fmt(fmtN(modal.valorExito))+" êxito":"êxito a apurar"):fmt(modal.valorTotal))],["Forma de Pgto",modal.formaPagamento||"—"],["Parcelas",modal.totalParcelas>1?`${modal.totalParcelas}× ${fmt(modal.valorParcela)}`:"À vista"],["Status",<span style={{display:"inline-flex",alignItems:"center",gap:6}}><StatusIcon status={modal.status}/>{STATUS_CFG[modal.status]?.label}</span>],["Cadastrado",modal.dataUpload]].map(([l,v])=>(
+              {[["Área",<ABadge area={modal.areaAtuacao}/>],["Objeto",modal.objeto||"—"],["Tipo do processo",modal.tipoProcesso||"—"],["Advogado",modal.advogado],["Cliente",modal.cliente],["CPF",modal.cpf||"—"],["E-mail",modal.email||"—"],["Telefone",<PhoneLink phone={modal.telefone}/>],["Nº Processo",modal.numeroProcesso||"—"],["Parceiro",modal.parceiroId?`${(parceiros||[]).find(x=>x.id===modal.parceiroId)?.nome||"—"} · ${pctNum(modal.parceiroPct)}%`:"—"],["Modo de pagamento",modal.tipoPgto==="parcelado"?"Parcelado":modal.tipoPgto==="avista"?"À vista":"—"],[modal.tipoHonor==="exito"?"Honorário":"Valor Total",modal.tipoHonor==="exito"?(modal.valorExito?fmt(totalContrato(modal))+" (êxito)":"a apurar na sentença"):(modal.tipoHonor==="misto"?fmt(fmtN(modal.valorTotal))+" fixo + "+(modal.valorExito?fmt(fmtN(modal.valorExito))+" êxito":"êxito a apurar"):fmt(modal.valorTotal))],["Forma de Pgto",modal.formaPagamento||"—"],["Parcelas",modal.totalParcelas>1?`${modal.totalParcelas}× ${fmt(modal.valorParcela)}`:"À vista"],["Status",<span style={{display:"inline-flex",alignItems:"center",gap:6}}><StatusIcon status={modal.status}/>{STATUS_CFG[modal.status]?.label}</span>],["Cadastrado",modal.dataUpload]].map(([l,v])=>(
                 <div key={l} style={{background:T.card2,borderRadius:8,padding:"10px 13px",border:`1px solid ${T.border}`}}><div style={{fontSize:10,color:T.muted,textTransform:"uppercase",marginBottom:3}}>{l}</div><div style={{color:T.strong,fontSize:13}}>{v||"—"}</div></div>
               ))}
               {modal.observacoes&&<div style={{gridColumn:"1/-1",background:T.card2,borderRadius:8,padding:"10px 13px",border:`1px solid ${T.border}`}}><div style={{fontSize:10,color:T.muted,textTransform:"uppercase",marginBottom:3}}>Observações</div><div style={{color:T.text,fontSize:12,whiteSpace:"pre-wrap"}}>{modal.observacoes}</div></div>}
             </div>
             {(modal.tipoHonor==="exito"||modal.tipoHonor==="misto")&&!editMode&&<div style={{background:T.card2,border:`1px solid ${T.border}`,borderRadius:10,padding:"12px 14px"}}>
-              <div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Honorário de êxito · {fmtN(modal.percExito)}% sobre o valor da causa</div>
+              <div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Honorário de êxito · {pctNum(modal.percExito)}% sobre o valor da causa</div>
               {modal.valorExito&&<div style={{fontSize:12,color:T.text,marginBottom:8}}>Lançado: causa {fmt(fmtN(modal.valorCausa))} em {fmtDt(modal.dataSentenca)} → honorário {fmt(fmtN(modal.valorExito))}</div>}
               <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center"}}>
                 <input placeholder="Valor da causa (R$)" value={sent.causa} onChange={e=>setSent(x=>({...x,causa:e.target.value}))} style={{width:170,background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"6px 10px",color:T.text,fontSize:12}}/>
@@ -770,7 +773,7 @@ function TabContratos({T,contracts,setContracts,clientesExtra,setClientesExtra,p
                 <Btn T={T} variant="ghost" onClick={lancarExito}>{modal.valorExito?"Atualizar na sentença":"Lançar na sentença"}</Btn>
               </div>
             </div>}
-            {(modal.schedule||[]).length>0&&<div><div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Parcelas do honorário</div><TabelaHonorarios T={T} data={modal} onCobrar={modal.pagamentoFuturo?null:()=>cobrar()} onToggle={sid=>{const next=(modal.schedule||[]).map(x=>x.id===sid?{...x,pago:!x.pago}:x);setContracts(p=>p.map(c=>c.id===modal.id?{...c,schedule:next}:c));setModal(m=>({...m,schedule:next}));}}/></div>}
+            {(modal.schedule||[]).length>0&&<div><div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.07em",marginBottom:8}}>Parcelas do honorário</div><TabelaHonorarios T={T} data={modal} onCobrar={modal.pagamentoFuturo?null:()=>cobrar()} onToggle={sid=>{const next=(modal.schedule||[]).map(x=>x.id===sid?alternaPago(x):x);setContracts(p=>p.map(c=>c.id===modal.id?{...c,schedule:next}:c));setModal(m=>({...m,schedule:next}));}}/></div>}
           </div>}
         </Modal>
       )}
@@ -794,10 +797,10 @@ function PlanilhaPag({T,contracts,setContracts,manual,setManual,parceiros,mes,se
   const now=new Date();const cur=now.getFullYear()*12+now.getMonth()+1;
   const [soDebito,setSoDebito]=useState(false);
   const nomeParc=c=>{const p=(parceiros||[]).find(x=>x.id===c.parceiroId);const n=[];if(p?.nome)n.push(p.nome);return n.join(", ");};
-  const percC=c=>(c.parceiroId?fmtN(c.parceiroPct):0);
+  const percC=c=>(c.parceiroId?pctNum(c.parceiroPct):0);
   const rows=[
     ...contracts.flatMap(c=>(c.schedule||[]).map(s=>({k:"s"+s.id,t:"s",cid:c.id,id:s.id,mes:s.mes,ano:s.ano,dia:s.dia,av:s.avisoEm,cliente:c.cliente,tel:c.telefone,parc:nomeParc(c),valor:fmtN(s.valor),perc:percC(c),pago:!!s.pago,dp:s.dataPgto,desc:s.descricao}))),
-    ...manual.map(p=>({k:"m"+p.id,t:"m",id:p.id,mes:p.mes,ano:p.ano,dia:p.dia,av:p.avisoEm,cliente:p.cliente,tel:p.telefone,parc:p.temParceria?(p.coAdvogado||""):"",valor:fmtN(p.valor),perc:p.temParceria?fmtN(p.percCoAdv):0,pago:!!p.pago,dp:p.dataPgto,desc:p.descricao}))
+    ...manual.map(p=>({k:"m"+p.id,t:"m",id:p.id,mes:p.mes,ano:p.ano,dia:p.dia,av:p.avisoEm,cliente:p.cliente,tel:p.telefone,parc:p.temParceria?(p.coAdvogado||""):"",valor:fmtN(p.valor),perc:p.temParceria?pctNum(p.percCoAdv):0,pago:!!p.pago,dp:p.dataPgto,desc:p.descricao}))
   ];
   const ym=r=>r.ano*12+r.mes;
   const ord=(a,b)=>ym(a)-ym(b)||(a.dia||99)-(b.dia||99)||a.cliente.localeCompare(b.cliente);
@@ -835,7 +838,7 @@ function PlanilhaPag({T,contracts,setContracts,manual,setManual,parceiros,mes,se
     setParcial(null);
   }
   function tog(r){
-    const f=x=>({...x,pago:!x.pago,dataPgto:!x.pago?toISO0():""});
+    const f=alternaPago;
     if(r.t==="s")setContracts(p=>p.map(c=>c.id===r.cid?{...c,schedule:c.schedule.map(s=>s.id===r.id?f(s):s)}:c));
     else setManual(p=>p.map(x=>x.id===r.id?f(x):x));
   }
@@ -933,10 +936,11 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
   const pct=totE>0?Math.round(totR/totE*100):0;
   const noSch=contracts.filter(c=>c.status==="em_pagamento"&&!(c.schedule||[]).some(s=>s.mes===mes&&s.ano===ano));
 
-  function togS(cid,sid){setContracts(p=>p.map(c=>c.id===cid?{...c,schedule:c.schedule.map(s=>s.id===sid?{...s,pago:!s.pago}:s)}:c));}
-  function togM(id){setManual(p=>p.map(x=>x.id===id?{...x,pago:!x.pago}:x));}
+  function togS(cid,sid){setContracts(p=>p.map(c=>c.id===cid?{...c,schedule:c.schedule.map(s=>s.id===sid?alternaPago(s):s)}:c));}
+  function togM(id){setManual(p=>p.map(x=>x.id===id?alternaPago(x):x));}
   function saveForm(){
     if(!form.cliente||!form.valor)return;
+    if(form.pago&&!form.dataPgto&&form.tipoReceita!=="Indicação"){notify("Informe a data do pagamento. Sem ela, o recebimento não aparece no Contador.");return;}
     const base={...form,valor:fmtN(form.valor)};
     // em receitas, a data do pagamento define o mês de competência
     const f=base.tipoReceita&&base.dataPgto?{...base,mes:Number(base.dataPgto.slice(5,7)),ano:Number(base.dataPgto.slice(0,4))}:base;
@@ -944,7 +948,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
     else setManual(p=>[...p,{...f,id:genId(),dataLancamento:new Date().toLocaleDateString("pt-BR")}]);
     setForm(newP());setEditId(null);setShowForm(false);
   }
-  function editE(e){setForm({...e,valor:String(e.valor)});setEditId(e.id);setShowForm(true);}
+  function editE(e){setForm({...e,valor:valorCampo(e.valor)});setEditId(e.id);setShowForm(true);}
   async function delM(id){if(!await askConfirm("Remover este pagamento?"))return;setManual(p=>p.filter(x=>x.id!==id));}
 
   // Group by area for summary
@@ -1008,8 +1012,8 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
           <div style={{fontSize:13,color:T.accent,fontWeight:600,marginBottom:14}}>{editId?"Editar":(form.tipoReceita?"+ Novo lançamento de receita":"+ Novo Pagamento Manual")}</div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:12,marginBottom:14}}>
             <div style={{gridColumn:"1/-1"}}><Fld T={T} label="Tipo de lançamento" value={form.tipoReceita||""} onChange={v=>setForm(d=>({...d,tipoReceita:v,valor:v==="Indicação"?"0":d.valor}))} options={[{v:"",l:"Pagamento de honorário (contrato/parcela)"},{v:"Consulta avulsa",l:"Consulta avulsa cobrada"},{v:"Indicação",l:"Indicação (sem cobrança)"},{v:"Outra entrada",l:"Outra entrada"}]}/></div>
-            <Fld T={T} label="Data do pagamento" type="date" value={form.dataPgto||""} onChange={v=>setForm(d=>({...d,dataPgto:v}))}/>}
-            <div style={{display:"flex",flexDirection:"column",gap:5}}><label style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em"}}>Advogado parceiro (quem enviou)</label><select value={form.parceiroId||""} onChange={e=>{const p=parceiros.find(x=>x.id===e.target.value);setForm(d=>({...d,parceiroId:p?p.id:"",coAdvogado:p?p.nome:"",temParceria:!!p,percCoAdv:p?d.percCoAdv:""}));}} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"7px 10px",color:T.text,fontFamily:"var(--font-ui)",fontSize:13}}><option value="">— nenhum (cliente direto)</option>{parceiros.filter(p=>p.ativo!==false||p.id===form.parceiroId).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></div>}
+            <Fld T={T} label="Data do pagamento" type="date" value={form.dataPgto||""} onChange={v=>setForm(d=>({...d,dataPgto:v}))}/>
+            <div style={{display:"flex",flexDirection:"column",gap:5}}><label style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em"}}>Advogado parceiro (quem enviou)</label><select value={form.parceiroId||""} onChange={e=>{const p=parceiros.find(x=>x.id===e.target.value);setForm(d=>({...d,parceiroId:p?p.id:"",coAdvogado:p?p.nome:"",temParceria:!!p,percCoAdv:p?d.percCoAdv:""}));}} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"7px 10px",color:T.text,fontFamily:"var(--font-ui)",fontSize:13}}><option value="">— nenhum (cliente direto)</option>{parceiros.filter(p=>p.ativo!==false||p.id===form.parceiroId).map(p=><option key={p.id} value={p.id}>{p.nome}</option>)}</select></div>
             <Fld T={T} label="Cliente" value={form.cliente} onChange={v=>setForm(d=>({...d,cliente:v}))}/>
             <Fld T={T} label="Advogado" value={form.advogado} onChange={v=>setForm(d=>({...d,advogado:v}))}/>
             <Fld T={T} label="Telefone / WhatsApp" value={form.telefone} onChange={v=>setForm(d=>({...d,telefone:fmtTel(v)}))} ph="(00) 00000-0000"/>
@@ -1020,7 +1024,7 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
             <div style={{display:"flex",flexDirection:"column",gap:5}}><label style={{fontSize:10,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em"}}>Mês</label><select value={form.mes} onChange={e=>setForm(d=>({...d,mes:Number(e.target.value)}))} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"7px 10px",color:T.text,fontFamily:"var(--font-ui)",fontSize:12}}>{MFL.map((m,i)=><option key={i} value={i+1}>{m}</option>)}</select></div>
             <Fld T={T} label="Ano" value={form.ano} onChange={v=>setForm(d=>({...d,ano:Number(v)}))} type="number"/>
             <Fld T={T} label="Forma de Pagamento" value={form.formaPagamento} onChange={v=>setForm(d=>({...d,formaPagamento:v}))} options={FORMAS}/>
-            <div style={{display:"flex",alignItems:"center",gap:8,paddingTop:22}}><input type="checkbox" checked={form.pago} onChange={e=>setForm(d=>({...d,pago:e.target.checked}))} style={{accentColor:T.accent,width:16,height:16,cursor:"pointer"}}/><label style={{fontSize:12,color:T.text,cursor:"pointer"}}>Já recebido</label></div>
+            <div style={{display:"flex",alignItems:"center",gap:8,paddingTop:22}}><input type="checkbox" checked={form.pago} onChange={e=>{const on=e.target.checked,h=toISO0();setForm(d=>({...d,pago:on,dataPgto:on&&!d.dataPgto&&Number(d.mes)===Number(h.slice(5,7))&&Number(d.ano)===Number(h.slice(0,4))?h:(d.dataPgto||"")}));}} style={{accentColor:T.accent,width:16,height:16,cursor:"pointer"}}/><label style={{fontSize:12,color:T.text,cursor:"pointer"}}>Já recebido</label></div>
             {/* checkbox para ativar parceria */}
             <div style={{gridColumn:"1/-1"}}>
               <label style={{display:"flex",gap:10,alignItems:"center",cursor:"pointer",padding:"10px 14px",background:T.card2,borderRadius:8,border:`1px solid ${T.border}`}}>
@@ -1044,10 +1048,10 @@ function TabPagamentos({T,contracts,setContracts,manual,setManual,parceiros}){
                 {form.coAdvogado&&form.percCoAdv&&fmtN(form.valor)>0&&(
                   <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
                     <span style={{background:T.successBg,color:T.successText,borderRadius:6,padding:"5px 12px",fontSize:12,fontWeight:700}}>
-                      {ADV_PRINCIPAL}: {100-fmtN(form.percCoAdv)}% = {fmt(fmtN(form.valor)*(100-fmtN(form.percCoAdv))/100)}
+                      {ADV_PRINCIPAL}: {100-pctNum(form.percCoAdv)}% = {fmt(fmtN(form.valor)*(100-pctNum(form.percCoAdv))/100)}
                     </span>
                     <span style={{background:T.card,color:T.infoText,borderRadius:6,padding:"5px 12px",fontSize:12,fontWeight:700,border:`1px solid ${T.infoText}44`}}>
-                      {form.coAdvogado}: {form.percCoAdv}% = {fmt(fmtN(form.valor)*fmtN(form.percCoAdv)/100)}
+                      {form.coAdvogado}: {form.percCoAdv}% = {fmt(fmtN(form.valor)*pctNum(form.percCoAdv)/100)}
                     </span>
                   </div>
                 )}
@@ -1261,7 +1265,7 @@ function CostsTab({T,contracts,manual,costs,setCosts}){
                   <td style={{padding:"9px 12px",color:T.muted,fontSize:11}}>{c.pago?(dataParaISO(c.dataPagamento)?fmtBR(dataParaISO(c.dataPagamento)):`${MFS[c.mes-1]}/${c.ano}`):`vence ${MFS[c.mes-1]}/${c.ano}`}</td>
                   <td style={{padding:"9px 12px"}}><span style={{fontSize:11,color:c.pago?T.successText:T.dangerText,fontWeight:600}}>{c.pago?"Pago":"Pendente"}</span></td>
                   <td style={{padding:"9px 12px"}}><div style={{display:"flex",gap:5}}>
-                    <button className="bhov" onClick={()=>{setForm({...c,valor:String(c.valor),dataPagamento:c.pago?(dataParaISO(c.dataPagamento)||hojeISO()):""});setEditId(c.id);setShowForm(true);}} style={{background:T.infoBg,border:"none",borderRadius:5,padding:"4px 8px",fontSize:12}}><Pencil size={14}/></button>
+                    <button className="bhov" onClick={()=>{setForm({...c,valor:valorCampo(c.valor),dataPagamento:c.pago?(dataParaISO(c.dataPagamento)||hojeISO()):""});setEditId(c.id);setShowForm(true);}} style={{background:T.infoBg,border:"none",borderRadius:5,padding:"4px 8px",fontSize:12}}><Pencil size={14}/></button>
                     <button className="bhov" onClick={()=>delCost(c.id)} style={{background:T.dangerBg,border:"none",borderRadius:5,padding:"4px 8px",fontSize:12}}><Trash2 size={14}/></button>
                   </div></td>
                 </tr>
@@ -1278,7 +1282,7 @@ function CostsTab({T,contracts,manual,costs,setCosts}){
    TAB RELATÓRIO — gráfico de linha entrada vs saída
 ═══════════════════════════════════════════════════════ */
 // ─── Dativos: honorários de advogado dativo (pagos pelo Estado) ───
-const valorBR=v=>{let t=String(v??"").trim();if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");const n=parseFloat(t);return isNaN(n)?0:n;};
+const valorBR=valorNum;
 const procNorm=s=>String(s??"").replace(/\D/g,"");
 const PAGADOR_PADRAO={nome:"Estado do Paraná",cnpj:"76.416.940/0001-28"};
 const DATIVA_VAZIA=()=>({id:genId(),v2:true,tipo:"Administrativo",processos:[],juizo:"",dataRecebimento:"",rraMeses:"",pagadorNome:PAGADOR_PADRAO.nome,pagadorCnpj:PAGADOR_PADRAO.cnpj,valorBruto:"",irrf:"",irpfPago:false,irpfValor:"",observacoes:""});
@@ -1322,7 +1326,7 @@ function TabDativas({T,dativas,setDativas,contracts=[],manual=[]}){
     setForm({...d,v2:true,tipo:d.tipo||"Administrativo",processos:processosDe(d),juizo:d.juizo||"",
       rraMeses:String(d.v2?(d.rraMeses||""):calcDativa(d).rraMeses),
       pagadorNome:d.pagadorNome??PAGADOR_PADRAO.nome,pagadorCnpj:d.pagadorCnpj??PAGADOR_PADRAO.cnpj,
-      valorBruto:String(d.valorBruto??""),irrf:String(d.irrf??""),irpfPago:!!d.irpfPago,irpfValor:String(d.irpfValor??""),observacoes:d.observacoes||""});
+      valorBruto:valorCampo(d.valorBruto),irrf:valorCampo(d.irrf),irpfPago:!!d.irpfPago,irpfValor:valorCampo(d.irpfValor),observacoes:d.observacoes||""});
   }
   function addProc(){
     const v=procInput.trim();if(!v)return;
@@ -1440,9 +1444,20 @@ function TabDativas({T,dativas,setDativas,contracts=[],manual=[]}){
 }
 
 // ─── Contador: entradas e saídas do ano-calendário, com documento e pendências, exportável em CSV ───
-const numBR=v=>{if(typeof v==="number")return v;let t=String(v??"").trim();if(t.includes(","))t=t.replace(/\./g,"").replace(",",".");return parseFloat(t)||0;};
+const numBR=valorNum;
 const anoISO=v=>{const m=String(v??"").match(/^(\d{4})-\d{2}-\d{2}$/);return m?Number(m[1]):null;};
 const DOC_OPCOES=[["","— não informado"],["recibo","Recibo"],["nfse","NFS-e (nota fiscal)"],["comprovante","Comprovante do Estado / ordem"],["nenhum","Sem documento"]];
+// Pago sem data não entra no relatório do contador: pede a data aqui
+function LinhaSemData({T,item}){
+  const [d,setD]=useState(item.sugestao||"");
+  return(
+    <div style={{display:"flex",alignItems:"center",gap:10,padding:"7px 0",borderTop:`1px solid ${T.border}`,fontSize:12,flexWrap:"wrap"}}>
+      <span style={{flex:"1 1 220px",color:T.strong}}>{item.nome} <span style={{color:T.muted}}>· {item.desc} · {MFS[item.mes-1]}/{item.ano}</span></span>
+      <b style={{color:T.strong}}>{fmt(item.valor)}</b>
+      <input type="date" aria-label={`Data do pagamento de ${item.nome}`} value={d} onChange={e=>setD(e.target.value)} style={{background:T.inp,border:`1px solid ${T.border2}`,borderRadius:6,padding:"4px 6px",color:T.text,fontSize:12}}/>
+      <Btn T={T} variant="secondary" disabled={!(anoISO(d)>=2000)} onClick={()=>item.salvar(d)}>Salvar data</Btn>
+    </div>);
+}
 function TabContador({T,contracts,setContracts,manual,setManual,dativas,setDativas,costs,setCosts}){
   const anoAtual=new Date().getFullYear();
   const [ano,setAno]=useState(anoAtual);
@@ -1453,7 +1468,7 @@ function TabContador({T,contracts,setContracts,manual,setManual,dativas,setDativ
     ...contracts.flatMap(c=>(c.schedule||[]).filter(s=>s.pago&&anoISO(s.dataPgto)===ano).map(s=>({
       k:"s:"+c.id+":"+s.id,origem:"Particular",data:s.dataPgto,cliente:c.cliente||"",doc:c.cpf||"",
       descricao:s.descricao||"Parcela",valor:numBR(s.valor),irrf:0,docTipo:s.docTipo||"",docNumero:s.docNumero||"",
-      parceiro:c.parceiroId?numBR(s.valor)*numBR(c.parceiroPct)/100:0,rra:0,
+      parceiro:c.parceiroId?numBR(s.valor)*pctNum(c.parceiroPct)/100:0,rra:0,
       salvar:(tipo,num)=>setContracts(p=>p.map(x=>x.id===c.id?{...x,schedule:x.schedule.map(y=>y.id===s.id?{...y,docTipo:tipo,docNumero:num}:y)}:x))}))),
     ...manual.filter(m=>m.pago&&anoISO(m.dataPgto)===ano).map(m=>({
       k:"m:"+m.id,origem:"Particular (manual)",data:m.dataPgto,cliente:m.cliente||"",doc:"",
@@ -1471,6 +1486,14 @@ function TabContador({T,contracts,setContracts,manual,setManual,dativas,setDativ
     docTipo:c.docTipo||"",docNumero:c.docNumero||"",
     salvar:(tipo,num)=>setCosts(p=>p.map(x=>x.id===c.id?{...x,docTipo:tipo,docNumero:num}:x))})).sort((a,b)=>String(a.data).localeCompare(String(b.data)));
 
+  const semData=[
+    ...contracts.flatMap(c=>(c.schedule||[]).filter(s=>s.pago&&!anoISO(s.dataPgto)&&Number(s.ano)===ano).map(s=>({k:"s:"+c.id+":"+s.id,nome:c.cliente||"—",desc:s.descricao||"Parcela",mes:s.mes,ano:s.ano,valor:numBR(s.valor),
+      salvar:d=>setContracts(p=>p.map(x=>x.id===c.id?{...x,schedule:x.schedule.map(y=>y.id===s.id?{...y,dataPgto:d}:y)}:x))}))),
+    ...manual.filter(m=>m.pago&&!anoISO(m.dataPgto)&&Number(m.ano)===ano&&numBR(m.valor)>0).map(m=>({k:"m:"+m.id,nome:m.cliente||"—",desc:m.descricao||"Pagamento manual",mes:m.mes,ano:m.ano,valor:numBR(m.valor),
+      salvar:d=>setManual(p=>p.map(x=>x.id===m.id?{...x,dataPgto:d}:x))})),
+    ...costs.filter(c=>c.pago&&!anoISO(c.dataPagamento)&&Number(c.ano)===ano).map(c=>({k:"c:"+c.id,nome:c.descricao||"—",desc:"custo",mes:c.mes,ano:c.ano,valor:numBR(c.valor),sugestao:dataParaISO(c.dataPagamento),
+      salvar:d=>setCosts(p=>p.map(x=>x.id===c.id?{...x,dataPagamento:d}:x))})),
+  ];
   const totEnt=entradas.reduce((s,e)=>s+e.valor,0);
   const totIrrf=entradas.reduce((s,e)=>s+e.irrf,0);
   const totSai=saidas.reduce((s,e)=>s+e.valor,0);
@@ -1506,6 +1529,10 @@ function TabContador({T,contracts,setContracts,manual,setManual,dativas,setDativ
         <div style={{flex:1}}/>
         <Btn T={T} onClick={exportar}>Exportar CSV</Btn>
       </div>
+      {semData.length>0&&<div style={{background:T.warnBg,border:`1px solid ${T.warnText}55`,borderRadius:12,padding:"12px 16px",marginBottom:16}}>
+        <div style={{fontSize:13,color:T.warnText,fontWeight:600,marginBottom:6}}>{semData.length} lançamento{semData.length>1?"s pagos":" pago"} sem data de pagamento · fora dos totais e do CSV até você informar a data</div>
+        {semData.map(i=><LinhaSemData key={i.k} T={T} item={i}/>)}
+      </div>}
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,marginBottom:16}}>
         {card("Entradas",totEnt,T.successText)}
         {card("IRRF retido (entradas)",totIrrf,T.muted)}
@@ -2156,15 +2183,15 @@ Escreva APENAS o texto da mensagem, sem explicações adicionais.`;
 /* ═══════════════════════════════════════════════════════
    TAB CONFIGURAÇÕES — backup e exportação
 ═══════════════════════════════════════════════════════ */
-function TabConfig({T,contracts,costs,manual,clientesExtra,contatos,audiencias,parceiros,setParceiros,setContracts,setCosts,setManual,setClientesExtra,setContatos,setAudiencias}){
+function TabConfig({T,contracts,costs,manual,clientesExtra,contatos,audiencias,parceiros,dativas=[],setDativas,setParceiros,setContracts,setCosts,setManual,setClientesExtra,setContatos,setAudiencias}){
   const [msg,setMsg]=useState("");
   const [chave,setChave]=useState(getAntKey());
   const [backups,setBackups]=useState(null);
   useEffect(()=>{listBackups().then(setBackups).catch(()=>setBackups([]));},[]);
   async function restaurar(b){
-    if(!await askConfirm(`Restaurar o backup automático de ${b.id.slice(7)}?\nIsso substituirá TODOS os dados atuais.`))return;
+    if(!await askConfirm(`Restaurar o backup automático de ${b.id.slice(7)}?\nIsso substituirá TODOS os dados atuais${Array.isArray(b.data.dativas)?"":", exceto os Dativos, que não constam neste backup antigo"}.`))return;
     const d=b.data;
-    setContracts(d.contracts||[]);setCosts(d.costs||[]);setManual(d.manual||[]);setClientesExtra(d.clientesExtra||[]);setContatos(d.contatos||{});setAudiencias(d.audiencias||[]);if(Array.isArray(d.parceiros))setParceiros(d.parceiros);
+    setContracts(d.contracts||[]);setCosts(d.costs||[]);setManual(d.manual||[]);setClientesExtra(d.clientesExtra||[]);setContatos(d.contatos||{});setAudiencias(d.audiencias||[]);if(Array.isArray(d.parceiros))setParceiros(d.parceiros);if(Array.isArray(d.dativas))setDativas(d.dativas); // backups antigos não têm dativos: mantém os atuais
     setMsg("Backup restaurado! Os dados serão sincronizados.");setTimeout(()=>setMsg(""),4000);
   }
   function baixar(b){
@@ -2173,7 +2200,7 @@ function TabConfig({T,contracts,costs,manual,clientesExtra,contatos,audiencias,p
   }
 
   function exportBackup(){
-    const data={contracts,costs,manual,clientesExtra,contatos,audiencias,parceiros,exportedAt:new Date().toISOString()};
+    const data={contracts,costs,manual,clientesExtra,contatos,audiencias,parceiros,dativas,exportedAt:new Date().toISOString()};
     const blob=new Blob([JSON.stringify(data,null,2)],{type:"application/json"});
     const a=document.createElement("a");a.href=URL.createObjectURL(blob);
     a.download=`lexcontrol-backup-${new Date().toLocaleDateString("pt-BR").replace(/\//g,"-")}.json`;
@@ -2194,6 +2221,7 @@ function TabConfig({T,contracts,costs,manual,clientesExtra,contatos,audiencias,p
         if(data.contatos&&typeof data.contatos==="object")setContatos(data.contatos);
         if(Array.isArray(data.audiencias))setAudiencias(data.audiencias);
         if(Array.isArray(data.parceiros))setParceiros(data.parceiros);
+        if(Array.isArray(data.dativas))setDativas(data.dativas);
         setMsg("Backup importado! Os dados serão sincronizados.");setTimeout(()=>setMsg(""),4000);
       }catch(err){setMsg("Erro: arquivo inválido — "+err.message);}
     };
@@ -2227,6 +2255,7 @@ function TabConfig({T,contracts,costs,manual,clientesExtra,contatos,audiencias,p
     a.click();setMsg("Pagamentos exportados!");setTimeout(()=>setMsg(""),3000);
   }
 
+  const suspeitos=valoresSuspeitos({contracts,manual,costs});
   const BtnCard=({icon,title,desc,onClick,variant="primary",upload=false})=>(
     <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:12,padding:"20px 22px",display:"flex",flexDirection:"column",gap:8}}>
       <div style={{color:T.accent,display:"flex"}}>{icon}</div>
@@ -2244,9 +2273,23 @@ function TabConfig({T,contracts,costs,manual,clientesExtra,contatos,audiencias,p
     <div>
       {msg&&<div style={{background:msg.startsWith("Erro")?T.dangerBg:T.successBg,border:`1px solid ${msg.startsWith("Erro")?T.dangerText:T.successText}44`,color:msg.startsWith("Erro")?T.dangerText:T.successText,borderRadius:8,padding:"10px 16px",marginBottom:16,fontSize:13}}>{msg}</div>}
 
+      <div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:12,borderBottom:`1px solid ${T.border}`,paddingBottom:6}}>Conferência de valores</div>
+      <div style={{background:T.card,border:`1px solid ${T.border}`,borderRadius:12,padding:"14px 18px",marginBottom:24,fontSize:12}}>
+        {suspeitos.length===0?<div style={{color:T.muted}}>Nenhum valor suspeito encontrado.</div>:<>
+          <div style={{color:T.warnText,fontWeight:600,marginBottom:6}}>{suspeitos.length} valor{suspeitos.length>1?"es":""} para conferir</div>
+          <div style={{color:T.muted,marginBottom:8}}>Antes, um valor digitado com ponto de milhar (1.500,50) era gravado errado (1,50). Confira e corrija no próprio lançamento. Nada aqui é alterado sozinho, e valores baixos podem estar certos.</div>
+          <div style={{maxHeight:320,overflowY:"auto"}}>{suspeitos.map(x=>(
+            <div key={x.k} style={{display:"flex",gap:10,padding:"6px 0",borderTop:`1px solid ${T.border}`,flexWrap:"wrap"}}>
+              <span style={{width:74,color:T.muted}}>{x.onde}</span>
+              <span style={{flex:"1 1 200px",color:T.strong}}>{x.nome} <span style={{color:T.muted}}>· {x.desc}{x.mes?` · ${MFS[x.mes-1]}/${x.ano}`:""}</span></span>
+              <b style={{color:T.strong}}>{fmt(x.valor)}</b>
+              <span style={{color:T.muted}}>{x.motivo}{x.total?` (${fmt(x.total)})`:""}</span>
+            </div>))}</div></>}
+      </div>
+
       <div style={{fontSize:11,color:T.muted,textTransform:"uppercase",letterSpacing:"0.08em",marginBottom:12,borderBottom:`1px solid ${T.border}`,paddingBottom:6}}>Backup dos Dados</div>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))",gap:12,marginBottom:24}}>
-        <BtnCard icon={<Save size={26} strokeWidth={1.6}/>} title="Exportar Backup" desc="Salva todos os dados (contratos, custos, pagamentos) em um arquivo JSON." onClick={exportBackup}/>
+        <BtnCard icon={<Save size={26} strokeWidth={1.6}/>} title="Exportar Backup" desc="Salva todos os dados (contratos, custos, pagamentos, dativos) em um arquivo JSON." onClick={exportBackup}/>
         <BtnCard icon={<FolderOpen size={26} strokeWidth={1.6}/>} title="Importar Backup" desc="Restaura dados de um arquivo JSON exportado anteriormente. Substitui tudo." upload={true}/>
       </div>
 
@@ -2257,7 +2300,7 @@ function TabConfig({T,contracts,costs,manual,clientesExtra,contatos,audiencias,p
           :backups.map(b=>(
             <div key={b.id} style={{display:"flex",alignItems:"center",gap:10,padding:"6px 0",borderBottom:`1px solid ${T.border}`,fontSize:12}}>
               <span style={{flex:1,color:T.strong}}><Calendar size={13} style={{verticalAlign:"-2px"}}/> {b.id.slice(7).split("-").reverse().join("/")}</span>
-              <span style={{color:T.muted}}>{(b.data.contracts||[]).length} contratos · {(b.data.manual||[]).length} pagamentos</span>
+              <span style={{color:T.muted}}>{(b.data.contracts||[]).length} contratos · {(b.data.manual||[]).length} pagamentos · {Array.isArray(b.data.dativas)?`${b.data.dativas.length} dativos`:"sem os dativos"}</span>
               <Btn T={T} variant="ghost" onClick={()=>baixar(b)}><DownloadI size={13}/> Baixar</Btn>
               <Btn T={T} variant="secondary" onClick={()=>restaurar(b)}><Undo2 size={13}/> Restaurar</Btn>
             </div>))}
@@ -2630,12 +2673,14 @@ const ClienteLink=({nome,style,children})=>nome&&String(nome).trim()
   :<span>—</span>;
 const semAcento=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase();
 const itensPagamento=(contracts,manual,dativas=[])=>[
-  ...contracts.flatMap(c=>(c.schedule||[]).map(x=>{const v=fmtN(x.valor),pct=c.parceiroId?fmtN(c.parceiroPct):0;return{cliente:c.cliente,desc:x.descricao||"Parcela",mes:x.mes,ano:x.ano,dia:x.dia,valor:v,julia:v*(100-pct)/100,pago:!!x.pago};})),
-  ...manual.map(p=>{const v=fmtN(p.valor),pct=p.temParceria?fmtN(p.percCoAdv):0;return{cliente:p.cliente,desc:p.descricao||"Pagamento",mes:p.mes,ano:p.ano,dia:p.dia,valor:v,julia:v*(100-pct)/100,pago:!!p.pago,tipoReceita:p.tipoReceita||""};}),
+  ...contracts.flatMap(c=>(c.schedule||[]).map(x=>{const v=fmtN(x.valor),pct=c.parceiroId?pctNum(c.parceiroPct):0;return{cliente:c.cliente,desc:x.descricao||"Parcela",mes:x.mes,ano:x.ano,dia:x.dia,valor:v,julia:v*(100-pct)/100,pago:!!x.pago,futuro:!!c.pagamentoFuturo};})),
+  ...manual.map(p=>{const v=fmtN(p.valor),pct=p.temParceria?pctNum(p.percCoAdv):0;return{cliente:p.cliente,desc:p.descricao||"Pagamento",mes:p.mes,ano:p.ano,dia:p.dia,valor:v,julia:v*(100-pct)/100,pago:!!p.pago,tipoReceita:p.tipoReceita||""};}),
   // dativos entram como recebidos no mês do crédito, pela totalidade do bruto
   ...dativas.map(d=>{const v=numBR(d.valorBruto),dt=String(d.dataRecebimento||"");return{cliente:"Dativo",desc:"Honorários dativos",mes:Number(dt.slice(5,7)),ano:Number(dt.slice(0,4)),valor:v,julia:v,pago:true,tipoReceita:"Dativo"};}),
 ].filter(x=>x.mes&&x.ano);
-const contaAtrasos=(contracts,manual)=>{const n=new Date(),cur=n.getFullYear()*12+n.getMonth()+1;return itensPagamento(contracts,manual).filter(x=>!x.pago&&x.ano*12+x.mes<cur).length;};
+// venceu antes de hoje (sem dia informado, vence no fim do mês); "pagamento futuro" não conta como atraso
+const emAtraso=x=>!x.pago&&!x.futuro&&vencimentoDe(x)<new Date(new Date().setHours(0,0,0,0));
+const contaAtrasos=(contracts,manual)=>itensPagamento(contracts,manual).filter(emAtraso).length;
 
 /* ═══ BUSCA GLOBAL (Ctrl+K) ═══ */
 function BuscaGlobal({T,contracts,manual,clientesExtra,audiencias,tabs,setTab,onClose}){
@@ -2792,58 +2837,7 @@ const TIPOS_MENSAGEM=[
   {k:"confirma_horario",l:"Confirmação de horário de atendimento"},
   {k:"lembrete_audiencia",l:"Lembrete de audiência"},
 ];
-// textos pré-preenchidos (o nome do cliente entra no lugar de "[nome do cliente]")
-// a cobrança em atraso usa mensagemCobranca, com os valores reais do cliente
-const TEXTOS_MENSAGEM={
-  cobranca_dia:(nome)=>`Olá, ${nome}! Tudo bem?
-
-Passando para lembrar que vence hoje o pagamento do valor dos honorários referente ao seu processo, no valor de *R$ 500,00*.
-
-Chave PIX para pagamento:
-*45991141317*
-
-Importante: ao efetuar o pagamento, confira se o nome que aparece é o *Juliana Gomes Savi*, para garantir que a transferência foi feita corretamente.
-
-Qualquer dúvida, estou à disposição!
-
-Atenciosamente,
-Juliana Savi`,
-  confirma_horario:(nome)=>`Olá, ${nome}! Tudo bem?
-
-Passando para lembrar que nossa reunião está agendada para *xx/xx/xxxx*, às *xxhxx*.
-
-Rua Sete de Setembro, nº. 3034, 13º andar, Sala 132, Centro, Cascavel – PR, CEP 85810-090.
-
-Localização no Google Maps:
-https://maps.app.goo.gl/xQEG8HXoaFkStjLv8
-
-Aguardo você!
-
-Caso ocorra algum imprevisto ou precise de alguma alteração no horário, peço que avise com antecedência.
-
-Até breve!
-
-Juliana Savi – Advogada`,
-  lembrete_audiencia:(nome)=>`Olá, ${nome}. Tudo bem?
-
-[VIRTUAL] Sua audiência foi agendada para o dia *xx/xx/xxxx*, às *xxhxx*. Ela ocorrerá de forma virtual e você poderá participar através do link: *xxxxxxxx*.
-
-[PRESENCIAL] Sua audiência foi agendada para o dia *xx/xx/xxxx*, às *xxhxx*. Ela ocorrerá de forma presencial e este é o endereço:
-
-Av. Tancredo Neves, nº. 2320, bairro Alto Alegre, Cascavel - PR, CEP 85805-036. *[INFORMAÇÃO SOBRE A SALA!]*
-
-Localização no Google Maps:
-https://maps.app.goo.gl/5bni4vkU7CajAwnq9
-
-Reserve essa data e se prepare para estar disponível com pelo menos *20 minutos de antecedência*.
-
-Qualquer dúvida, estou à disposição!
-
-Atenciosamente,
-Juliana Savi`,
-};
-
-function EnviarMensagemCliente({T,tipo,clientes,contracts=[],onClose}){
+function EnviarMensagemCliente({T,tipo,clientes,contracts=[],manual=[],audiencias=[],onClose}){
   const [nome,setNome]=useState("");
   const [msg,setMsg]=useState("");
   const [erro,setErro]=useState("");
@@ -2852,8 +2846,24 @@ function EnviarMensagemCliente({T,tipo,clientes,contracts=[],onClose}){
   // cobrança em atraso: ao escolher o cliente, traz as parcelas vencidas dele
   useEffect(()=>{
     if(!enc){setAviso("");return;}
-    if(tipo.k!=="cobranca_atraso"){setMsg(TEXTOS_MENSAGEM[tipo.k](enc.nome.trim()));setAviso("");return;}
-    const doCliente=contracts.filter(c=>(c.cliente||"").trim().toLowerCase()===enc.nome.trim().toLowerCase());
+    setErro("");
+    const n=enc.nome.trim(),mesmo=x=>(x||"").trim().toLowerCase()===n.toLowerCase();
+    if(tipo.k==="confirma_horario"){setMsg(textoHorario(n));setAviso("Preencha a data e o horário da reunião.");return;}
+    if(tipo.k==="cobranca_dia"){
+      // próxima parcela em aberto do cliente; se houver mais de uma na mesma data, soma
+      const abertas=itensPagamento(contracts,manual).filter(x=>mesmo(x.cliente)&&!x.pago&&!x.futuro&&x.valor>0&&!emAtraso(x)).sort((a,b)=>vencimentoDe(a)-vencimentoDe(b));
+      const dt=abertas[0]&&vencimentoDe(abertas[0]),juntas=abertas.filter(x=>+vencimentoDe(x)===+dt);
+      if(!juntas.length){setMsg(textoCobrancaDia(n,null));setAviso("Este cliente não tem parcela a vencer. Preencha a data e o valor.");return;}
+      setMsg(textoCobrancaDia(n,{data:toISO(dt),semDia:juntas.some(x=>!x.dia),hoje:hojeISO(),valor:fmt(juntas.reduce((a,x)=>a+x.valor,0))}));
+      setAviso(juntas.length>1?`Valor somado de ${juntas.length} parcelas com o mesmo vencimento.`:`Parcela usada: ${juntas[0].desc}.`);return;
+    }
+    if(tipo.k==="lembrete_audiencia"){
+      const auds=audiencias.filter(a=>a.status==="agendada"&&a.data>=hojeISO()&&mesmo(a.cliente)).sort(ordAud);
+      setMsg(textoAudiencia(n,auds[0]||null));
+      setAviso(!auds.length?"Este cliente não tem audiência agendada. Preencha os dados e apague a opção que não se aplica."
+        :`${auds.length>1?`Cliente com ${auds.length} audiências; usei a mais próxima. `:""}${auds[0].modalidade==="Virtual"?"":"Confira o endereço: o texto usa sempre o da Av. Tancredo Neves, 2320."}`);return;
+    }
+    const doCliente=contracts.filter(c=>mesmo(c.cliente));
     const textos=doCliente.map(c=>mensagemCobranca(c)).filter(Boolean).map(m=>m.texto);
     if(textos.length){setMsg(textos.join("\n\n"));setAviso("");}
     else{setMsg("");setAviso("Este cliente não tem parcelas vencidas.");}
@@ -2862,6 +2872,9 @@ function EnviarMensagemCliente({T,tipo,clientes,contracts=[],onClose}){
     if(!enc){setErro("Escolha um cliente cadastrado na lista.");return;}
     const d=(enc.telefone||"").replace(/\D/g,"");
     if(!d){setErro("Este cliente não tem telefone cadastrado.");return;}
+    if(!msg.trim()){setErro("Escreva a mensagem antes de enviar.");return;}
+    const falta=pendenciasMensagem(msg);
+    if(falta.length){setErro(`Complete a mensagem antes de enviar. Ainda falta: ${falta.join(", ")}`);return;}
     const num=d.length===10||d.length===11?"55"+d:d;
     window.open(`https://wa.me/${num}?text=${encodeURIComponent(msg)}`,"_blank");
     onClose();
@@ -2878,11 +2891,11 @@ function EnviarMensagemCliente({T,tipo,clientes,contracts=[],onClose}){
       {nome&&!enc&&<div style={{fontSize:11,color:T.muted,marginBottom:12}}>Continue digitando e escolha um cliente da lista.</div>}
       {enc&&<div style={{fontSize:11,color:T.muted,marginBottom:12}}>Telefone: {enc.telefone||"não cadastrado"}</div>}
       <label style={lbl}>Mensagem</label>
-      <textarea value={msg} onChange={e=>setMsg(e.target.value)} rows={10} placeholder="A mensagem será pré-preenchida futuramente."
+      <textarea value={msg} onChange={e=>setMsg(e.target.value)} rows={10} placeholder="Escolha o cliente para preencher a mensagem."
         style={{width:"100%",boxSizing:"border-box",background:T.inp,border:`1px solid ${T.border2}`,borderRadius:8,padding:"10px 12px",color:T.text,fontSize:14,lineHeight:1.5,resize:"vertical"}}/>
       {aviso&&<div style={{fontSize:12,color:T.muted,marginTop:8}}>{aviso}</div>}
       {erro&&<div style={{fontSize:12,color:T.dangerText,marginTop:10}}>{erro}</div>}
-    </Modal>,document.body);
+    </Modal>,document.querySelector(".app-root")||document.body); // dentro do app-root para herdar as cores do tema
 }
 
 // ─── Festa da Juliana: só na página inicial, de 12 a 21 de março (5 dias antes e 4 depois do dia 17) ───
@@ -2906,7 +2919,7 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
     contracts.forEach(c=>{if(c.cliente)m.set(c.cliente.trim().toLowerCase(),{nome:c.cliente.trim(),telefone:c.telefone||""});});
     (clientesExtra||[]).forEach(c=>{if(!c.nome)return;const k=c.nome.trim().toLowerCase();const old=m.get(k);m.set(k,{nome:c.nome.trim(),telefone:c.telefone||old?.telefone||""});});
     return[...m.values()].sort((a,b)=>a.nome.localeCompare(b.nome,"pt-BR"));})();
-  const now=new Date(),mes=now.getMonth()+1,ano=now.getFullYear(),cur=ano*12+mes;
+  const now=new Date(),mes=now.getMonth()+1,ano=now.getFullYear();
   const itens=itensPagamento(contracts,manual,dativas);
   const doMes=itens.filter(x=>x.mes===mes&&x.ano===ano);
   // entradas pela parte da Juliana (desconta o parceiro quando houver)
@@ -2914,9 +2927,9 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
   const aReceber=doMes.filter(x=>!x.pago).reduce((a,x)=>a+x.julia,0);
   const custos=costs.filter(c=>c.mes===mes&&c.ano===ano).reduce((a,c)=>a+fmtN(c.valor),0);
   const saldo=recebido-custos;
-  const atrasados=itens.filter(x=>!x.pago&&x.ano*12+x.mes<cur).sort((a,b)=>(a.ano*12+a.mes)-(b.ano*12+b.mes));
+  const atrasados=itens.filter(emAtraso).sort((a,b)=>vencimentoDe(a)-vencimentoDe(b));
   const totAtraso=atrasados.reduce((a,x)=>a+x.valor,0);
-  const proximos=doMes.filter(x=>!x.pago);
+  const proximos=doMes.filter(x=>!x.pago&&!emAtraso(x));
 
   // clientes sem atualização há mais de 15 dias
   const nomes=new Map();
@@ -2997,7 +3010,7 @@ function TabInicio({T,contracts,manual,costs,contatos,clientesExtra,audiencias,s
           <div style={{display:"flex",flexDirection:"column",gap:8}}>
             {TIPOS_MENSAGEM.map(t=><Btn key={t.k} T={T} variant="ghost" onClick={()=>setMsgTipo(t)} style={{justifyContent:"flex-start"}}>{t.l}</Btn>)}
           </div>
-          {msgTipo&&<EnviarMensagemCliente T={T} tipo={msgTipo} clientes={clientesMsg} contracts={contracts} onClose={()=>setMsgTipo(null)}/>}
+          {msgTipo&&<EnviarMensagemCliente T={T} tipo={msgTipo} clientes={clientesMsg} contracts={contracts} manual={manual} audiencias={audiencias} onClose={()=>setMsgTipo(null)}/>}
         </Card>
         <Card>
           <Titulo icon={Clock3} color={semAtualizacao.length?T.warnText:T.muted}>Clientes sem atualização {semAtualizacao.length>0&&`· ${semAtualizacao.length}`}</Titulo>
@@ -3146,13 +3159,28 @@ function App(){
     timerRef.current = setTimeout(salvarAgora, 1500);
   },[contracts, costs, manual, clientesExtra, contatos, audiencias, parceiros, dativas, themeId, fbLoaded]);
 
+  /* ── Não perder a última edição: grava já ao esconder a aba e avisa ao fechar com algo pendente ── */
+  const temPendencia=()=>!!baseRef.current&&(salvandoRef.current||J(estadoRef.current)!==J(baseRef.current));
+  useEffect(()=>{
+    const aoEsconder=()=>{if(document.visibilityState==="hidden"&&temPendencia()&&!salvandoRef.current){clearTimeout(timerRef.current);salvarAgora();}};
+    const aoFechar=e=>{if(temPendencia()){e.preventDefault();e.returnValue="";}};
+    document.addEventListener("visibilitychange",aoEsconder);window.addEventListener("beforeunload",aoFechar);
+    return()=>{document.removeEventListener("visibilitychange",aoEsconder);window.removeEventListener("beforeunload",aoFechar);};
+  },[]);
+  async function sair(){
+    if(temPendencia()&&!salvandoRef.current){clearTimeout(timerRef.current);await salvarAgora();}
+    for(let i=0;i<20&&temPendencia();i++)await new Promise(r=>setTimeout(r,100));
+    if(temPendencia()&&!await askConfirm("Há alterações que ainda não foram salvas. Sair mesmo assim e perdê-las?"))return;
+    auth.signOut();
+  }
+
   /* ── Backup automático semanal (uma vez por abertura, após carregar) ── */
   const backupFeito=useRef(false);
   useEffect(()=>{
     if(!fbLoaded||backupFeito.current)return;
     backupFeito.current=true;
-    if(contracts.length+manual.length+costs.length+clientesExtra.length===0)return;
-    runAutoBackup(backupPayload({contracts,costs,manual,clientesExtra,contatos,audiencias,parceiros})).catch(()=>{});
+    if(contracts.length+manual.length+costs.length+clientesExtra.length+dativas.length===0)return;
+    runAutoBackup(backupPayload({contracts,costs,manual,clientesExtra,contatos,audiencias,parceiros,dativas})).catch(()=>{});
   },[fbLoaded]);
 
   /* ── 5. Indicador visual (prompt §6) ──────────────── */
@@ -3264,7 +3292,7 @@ function App(){
               </button>
               {calOpen&&<MiniCalendar T={T} audiencias={audiencias} setTab={setTab} onClose={()=>setCalOpen(false)}/>}
             </div>
-            <button onClick={()=>auth.signOut()} className="bhov" title="Sair" style={{background:T.card2,border:`1px solid ${T.border}`,borderRadius:8,padding:"7px 11px",color:T.muted,fontSize:12,cursor:"pointer"}}><LogOut size={14}/> Sair</button>
+            <button onClick={sair} className="bhov" title="Sair" style={{background:T.card2,border:`1px solid ${T.border}`,borderRadius:8,padding:"7px 11px",color:T.muted,fontSize:12,cursor:"pointer"}}><LogOut size={14}/> Sair</button>
           </header>
 
       {/* ── CONTEÚDO ── */}
@@ -3283,7 +3311,7 @@ function App(){
           :tab==="custos"       ?<CostsTab T={T} contracts={contracts} manual={manual} costs={costs} setCosts={setCosts}/>
           :tab==="clientes"     ?<TabClientes parceiros={parceiros} T={T} pedidoEditCliente={pedidoEditCliente} onPedidoEditFeito={()=>setPedidoEditCliente(null)} contracts={contracts} manual={manual} costs={costs} audiencias={audiencias} setTab={setTab} clientesExtra={clientesExtra} setClientesExtra={setClientesExtra} setContracts={setContracts} setManual={setManual} setAudiencias={setAudiencias} setContatos={setContatos} contatos={contatos} marcarContato={marcarContato}/>
           :tab==="relatorio"    ?<TabRelatorio T={T} contracts={contracts} manual={manual} costs={costs}/>
-          :tab==="configuracoes"?<TabConfig T={T} contracts={contracts} costs={costs} manual={manual} clientesExtra={clientesExtra} contatos={contatos} audiencias={audiencias} parceiros={parceiros} setParceiros={setParceiros} setAudiencias={setAudiencias} setContracts={setContracts} setCosts={setCosts} setManual={setManual} setClientesExtra={setClientesExtra} setContatos={setContatos}/>
+          :tab==="configuracoes"?<TabConfig T={T} contracts={contracts} costs={costs} manual={manual} clientesExtra={clientesExtra} contatos={contatos} audiencias={audiencias} parceiros={parceiros} setParceiros={setParceiros} dativas={dativas} setDativas={setDativas} setAudiencias={setAudiencias} setContracts={setContracts} setCosts={setCosts} setManual={setManual} setClientesExtra={setClientesExtra} setContatos={setContatos}/>
           :<TabLinks T={T}/>
         }
       </div>

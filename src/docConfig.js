@@ -13,9 +13,4 @@ export const MODELOS_PROCURACAO = [
 ];
 export const MODELO_HIPO = { id: "declaracao-hipossuficiencia", nome: "Declaração de hipossuficiência" };
 
-export const num = v => {
-  const s = String(v ?? "").trim().replace(/[R$\s]/g, "");
-  if (!s) return 0;
-  const n = s.includes(",") ? Number(s.replace(/\./g, "").replace(",", ".")) : Number(s);
-  return Number.isFinite(n) ? n : 0;
-};
+export { valorNum as num } from "./valores.js";
