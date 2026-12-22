@@ -154,7 +154,7 @@ const PhoneLink=({phone})=>{
    CONTRATO FORM
 ═══════════════════════════════════════════════════════ */
 /* ── cobrança de parcelas em atraso ── */
-const PIX_COBRANCA="45-99114-1317";
+const PIX_COBRANCA="45991141317";
 const parcelaVenceEm=s=>new Date(Number(s.ano),Number(s.mes)-1,Number(s.dia)||new Date(Number(s.ano),Number(s.mes),0).getDate());
 const isAtrasada=s=>!s.pago&&!!s.ano&&!!s.mes&&parcelaVenceEm(s)<new Date(new Date().setHours(0,0,0,0));
 const valorAtrasado=c=>c.pagamentoFuturo?0:(c.schedule||[]).filter(isAtrasada).reduce((a,s)=>a+fmtN(s.valor),0);
@@ -174,7 +174,8 @@ function mensagemCobranca(c){
 
 O financeiro me cobrou dos honorários referente ${ref}, no valor total de ${fmt(total)}. Não encontraram o pagamento dos valores em dia, que seriam o montante de ${fmt(aberto)}. Caso você já tenha realizado, você pode me enviar o comprovante, por gentileza?
 
-Caso você precise ainda fazer o pagamento, aqui está a chave PIX: ${PIX_COBRANCA}
+Caso você precise ainda fazer o pagamento, aqui está a chave PIX:
+${PIX_COBRANCA}
 
 Importante: ao efetuar o pagamento, confira se o nome que aparece é o Juliana Gomes Savi, para garantir que a transferência foi feita corretamente.
 
@@ -2791,6 +2792,59 @@ const TIPOS_MENSAGEM=[
   {k:"confirma_horario",l:"Confirmação de horário de atendimento"},
   {k:"lembrete_audiencia",l:"Lembrete de audiência"},
 ];
+// textos pré-preenchidos (o nome do cliente entra no lugar de "[nome do cliente]")
+// a cobrança em atraso usa mensagemCobranca, com os valores reais do cliente
+const TEXTOS_MENSAGEM={
+  cobranca_dia:(nome)=>`Olá, ${nome}! Tudo bem?
+
+Passando para lembrar que vence hoje o pagamento do valor de entrada dos honorários referente ao seu processo, no valor de R$ 500,00.
+
+Chave PIX para pagamento:
+45991141317
+
+Importante: ao efetuar o pagamento, confira se o nome que aparece é o Juliana Gomes Savi, para garantir que a transferência foi feita corretamente.
+
+Qualquer dúvida, estou à disposição!
+
+Atenciosamente,
+Juliana Savi`,
+  confirma_horario:(nome)=>`Olá, ${nome}! Tudo bem?
+
+Passando para lembrar que nossa reunião está agendada para *xx/xx/xxxx*, às *xxhxx*.
+
+📍 Rua Sete de Setembro, nº. 3034, 13º andar, Sala 132, Centro, Cascavel – PR, CEP 85810-090.
+https://www.google.com/maps/search/?api=1&query=Rua+Sete+de+Setembro+3034+Centro+Cascavel+PR
+
+📌 Localização no Google Maps:
+https://maps.app.goo.gl/xQEG8HXoaFkStjLv8
+
+Aguardo você!
+
+Caso ocorra algum imprevisto ou precise de alguma alteração no horário, peço que avise com antecedência.
+
+Até breve!
+
+Juliana Savi – Advogada`,
+  lembrete_audiencia:(nome)=>`Olá, ${nome}. Tudo bem?
+
+[VIRTUAL] Sua audiência foi agendada para o dia *xx/xx/xxxx*, às *xxhxx*. Ela ocorrerá de forma virtual e você poderá participar através do link: *xxxxxxxx*.
+
+[PRESENCIAL] Sua audiência foi agendada para o dia *xx/xx/xxxx*, às *xxhxx*. Ela ocorrerá de forma presencial e este é o endereço:
+
+📍 Av. Tancredo Neves, nº. 2320, bairro Alto Alegre, Cascavel - PR, CEP 85805-036. *[INFORMAÇÃO SOBRE A SALA!]*
+https://www.google.com/maps/search/?api=1&query=Av+Tancredo+Neves+2320+Alto+Alegre+Cascavel+PR
+
+📌 Localização no Google Maps:
+https://maps.app.goo.gl/5bni4vkU7CajAwnq9
+
+Reserve essa data e se prepare para estar disponível com pelo menos 20 minutos de antecedência.
+
+Qualquer dúvida, estou à disposição!
+
+Atenciosamente,
+Juliana Savi`,
+};
+
 function EnviarMensagemCliente({T,tipo,clientes,contracts=[],onClose}){
   const [nome,setNome]=useState("");
   const [msg,setMsg]=useState("");
@@ -2799,7 +2853,8 @@ function EnviarMensagemCliente({T,tipo,clientes,contracts=[],onClose}){
   const enc=clientes.find(c=>c.nome.trim().toLowerCase()===nome.trim().toLowerCase());
   // cobrança em atraso: ao escolher o cliente, traz as parcelas vencidas dele
   useEffect(()=>{
-    if(tipo.k!=="cobranca_atraso"||!enc){setAviso("");return;}
+    if(!enc){setAviso("");return;}
+    if(tipo.k!=="cobranca_atraso"){setMsg(TEXTOS_MENSAGEM[tipo.k](enc.nome.trim()));setAviso("");return;}
     const doCliente=contracts.filter(c=>(c.cliente||"").trim().toLowerCase()===enc.nome.trim().toLowerCase());
     const textos=doCliente.map(c=>mensagemCobranca(c)).filter(Boolean).map(m=>m.texto);
     if(textos.length){setMsg(textos.join("\n\n"));setAviso("");}
