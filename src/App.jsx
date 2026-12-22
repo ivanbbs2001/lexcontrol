@@ -2813,7 +2813,6 @@ Juliana Savi`,
 Passando para lembrar que nossa reunião está agendada para *xx/xx/xxxx*, às *xxhxx*.
 
 📍 Rua Sete de Setembro, nº. 3034, 13º andar, Sala 132, Centro, Cascavel – PR, CEP 85810-090.
-https://www.google.com/maps/search/?api=1&query=Rua+Sete+de+Setembro+3034+Centro+Cascavel+PR
 
 📌 Localização no Google Maps:
 https://maps.app.goo.gl/xQEG8HXoaFkStjLv8
@@ -2832,7 +2831,6 @@ Juliana Savi – Advogada`,
 [PRESENCIAL] Sua audiência foi agendada para o dia *xx/xx/xxxx*, às *xxhxx*. Ela ocorrerá de forma presencial e este é o endereço:
 
 📍 Av. Tancredo Neves, nº. 2320, bairro Alto Alegre, Cascavel - PR, CEP 85805-036. *[INFORMAÇÃO SOBRE A SALA!]*
-https://www.google.com/maps/search/?api=1&query=Av+Tancredo+Neves+2320+Alto+Alegre+Cascavel+PR
 
 📌 Localização no Google Maps:
 https://maps.app.goo.gl/5bni4vkU7CajAwnq9
