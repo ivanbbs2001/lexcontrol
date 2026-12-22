@@ -1473,7 +1473,7 @@ function TabContador({T,contracts,setContracts,manual,setManual,dativas,setDativ
     ...manual.filter(m=>m.pago&&anoISO(m.dataPgto)===ano).map(m=>({
       k:"m:"+m.id,origem:"Particular (manual)",data:m.dataPgto,cliente:m.cliente||"",doc:"",
       descricao:m.descricao||"Pagamento manual",valor:numBR(m.valor),irrf:0,docTipo:m.docTipo||"",docNumero:m.docNumero||"",
-      parceiro:0,rra:0,salvar:(tipo,num)=>setManual(p=>p.map(x=>x.id===m.id?{...x,docTipo:tipo,docNumero:num}:x))})),
+      parceiro:m.temParceria?numBR(m.valor)*pctNum(m.percCoAdv)/100:0,rra:0,salvar:(tipo,num)=>setManual(p=>p.map(x=>x.id===m.id?{...x,docTipo:tipo,docNumero:num}:x))})),
     ...dativas.filter(d=>anoISO(d.dataRecebimento)===ano).map(d=>({
       k:"d:"+d.id,origem:"Dativa",data:d.dataRecebimento,cliente:d.cliente||"",doc:processosDe(d).join(", "),
       descricao:"Honorários dativos"+(processosDe(d).length?" · "+processosDe(d).join(", "):""),valor:numBR(d.valorBruto),irrf:numBR(d.irrf),rra:calcDativa(d).rra,
